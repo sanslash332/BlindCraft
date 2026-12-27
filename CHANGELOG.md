@@ -26,6 +26,56 @@ Release notes are taken from the section matching the tag.
 - The CD key question is no longer asked where StarCraft has already run as
   Brood War.
 - Loading a saved game is no longer announced as a defeat.
+## v0.1.0-alpha.45
+
+- **Footsteps and engine sounds**: the units you command make a sound while
+  they move, so you hear them set off, travel and stop. Walkers step in time
+  with their speed (taps for infantry, claw ticks for Zerglings and small
+  Zerg, thuds for tanks and other big units); hovering units hum and flying
+  ones rush through the air, rising in pitch with speed. Each group is one
+  sound, panned toward it and quieter with distance. Enemies you can see
+  moving on your square or the ones next to it are heard too, with a low
+  undertone. F10, Settings, Sounds, "Footsteps and engines" switches each
+  on or off and sets the volume. First version: tell us what's too loud,
+  too busy or hard to tell apart.
+
+## v0.1.0-alpha.44
+
+- **Bug reports: Ctrl+Shift+F2.** Press it right after something goes wrong:
+  BlindCraft saves the last five minutes to `reports\` next to
+  BlindCraft.exe and copies it to the clipboard to paste into a chat or a
+  GitHub issue. It has every key and order (and what StarCraft answered),
+  what the units you commanded actually did, everything BlindCraft said,
+  and a snapshot of who you command and the ground under them. Nothing is
+  kept on disk until you ask.
+- **Getting out of transports works**: "Unload from Shuttle 1" over a cliff,
+  water or a building used to do nothing; now the Shuttle (Dropship,
+  Overlord) moves to the nearest open ground and lets the unit out, trying
+  again if StarCraft balks, and you hear when it's out or why it couldn't.
+  "Fly there and unload" also picks open ground and checks everyone got out.
+- **Orders to units inside a transport**: a build order to a Probe, SCV or
+  Drone in a transport drops it off by the building's spot, then it builds
+  ("Probe 3 gets out of Shuttle 1 first, then builds Pylon"). Move and
+  attack orders have the transport carry it there and let it out. Before,
+  StarCraft ignored them, or BlindCraft said there was no ground path.
+- Fixed: with unit voices off (or StarCraft's voices unreadable), giving an
+  order could freeze or crash BlindCraft.
+
+## v0.1.0-alpha.43
+
+- **Every language StarCraft comes in**: German, French, Brazilian
+  Portuguese, Polish, Italian, Russian, Korean, Simplified Chinese,
+  Traditional Chinese and Japanese, alongside English and the Spanish (Spain
+  and Latin America) contributed by sanslash332. Ctrl+L switches. Unit,
+  building, ability and upgrade names follow each language's StarCraft names
+  as far as known. These ten are machine translations by Claude and have not
+  yet been checked by native speakers, so please report anything that reads
+  wrong.
+- **Plurals for each language**: counts use the right form, including the
+  separate 2-4 forms of Polish and Russian ("2 Larwy", "5 Larw") and no
+  plural at all in Chinese, Japanese and Korean.
+- A new test checks that every language file keeps each line's {0}, {1}
+  placeholders, so a translation can't silently drop a number.
 
 ## v0.1.0-alpha.42
 

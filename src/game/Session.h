@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "../core/EventBatcher.h"
+#include "../core/KeyMap.h"
 #include "Context.h"
 #include "Describe.h"
 #include "Menu.h"
@@ -22,6 +23,9 @@ namespace bc {
 class Session {
  public:
   explicit Session(Context& ctx);
+  ~Session() { silenceMovement(); }
+  Session(const Session&) = delete;
+  Session& operator=(const Session&) = delete;
 
   void onStart();
   void onFrame();
@@ -100,6 +104,8 @@ class Session {
   void upgrade(BWAPI::UpgradeType up);
   void useTech(BWAPI::TechType tech);
   void reportResult(bool ok, const std::string& okText);
+  // A sentence for the journal: BWAPI's last error, in its own words.
+  static std::string bwapiError();
 
   // ---- information keys (Info.cpp)
   void speakResources();
@@ -194,6 +200,52 @@ class Session {
   void checkMoveJobs();
   void helperMerge();
   void checkTransports();
+
+  // ---- getting units out of transports (Transports.cpp)
+  // Where a passenger can stand if let out near `around`: walkable ground with
+  // no building on it, nearest first within 10 tiles; Invalid if none.
+  BWAPI::Position dropSpot(BWAPI::Position around) const;
+  enum class Then { Nothing, Build, Move, Attack };
+  struct DropJob {
+    int unit = 0, transport = 0;
+    BWAPI::Position drop;
+    Then then = Then::Nothing;
+    BWAPI::UnitType build;
+    BWAPI::TilePosition buildAt;
+    BWAPI::Position goTo;
+    uint64_t sinceMs = 0, arrivedMs = 0, triedMs = 0;
+    int tries = 0, moves = 0;
+    std::string who, from;  // "Probe 3", "Shuttle 1", as they were when ordered
+  };
+  std::vector<DropJob> dropJobs_;
+  // Lets loaded `u` out near `around` (a flying transport carries it there
+  // first), then builds, moves or attack-moves if asked, and says how it
+  // went. False (and says why) if it can't start.
+  bool dropOff(BWAPI::Unit u, BWAPI::Position around, Then then,
+               BWAPI::UnitType build = BWAPI::UnitTypes::None,
+               BWAPI::TilePosition buildAt = BWAPI::TilePositions::Invalid,
+               BWAPI::Position goTo = BWAPI::Positions::Invalid, bool sendTransport = true);
+  void cancelDropJobs(const std::vector<BWAPI::Unit>& units);
+  void checkDropJobs();  // a few times a second
+
+  // ---- footsteps and engine sounds (Movement.cpp)
+  void movementSounds();   // every other frame
+  void silenceMovement();  // fades out the hums (game over, sounds off)
+  void openMovementSounds(size_t at = 0, bool reopen = false);  // reopen: quietly, after a change
+  int nextStepFrame_[2][5] = {};  // [who you command, enemies][gait]: when the next step falls
+
+  // ---- bug reports (Diagnostics.cpp)
+  // Units you commanded lately, their transports and passengers: what they
+  // do is noted in the journal whenever it changes.
+  void watch(BWAPI::Unit u) const;
+  void watchUnits();
+  std::string unitLabel(BWAPI::Unit u);   // "Probe 3 #57"
+  std::string unitState(BWAPI::Unit u);   // order, place, transport... in BWAPI's words
+  std::string tileReport(BWAPI::TilePosition t) const;
+  void writeReport();  // Ctrl+Shift+F2
+  mutable std::map<int, uint64_t> watched_;  // unit id -> watch until (ms)
+  std::map<int, std::string> watchState_;    // unit id -> its last noted state
+  int lastWatchFrame_ = -1;
 
   // ---- StarCraft's own sounds for BlindCraft's cues (GameSounds.cpp)
   void loadCueSounds();
@@ -296,10 +348,20 @@ class Session {
   std::string typeCycleKey_;
   size_t typeCycleIndex_ = 0;
   std::vector<MenuItem> currentOrders();
+  void setOrderFocus(const MenuItem& item);
+  void announceSelectedOrder(const MenuItem& item);
   void cycleOrder(int dir);
   void runOrder(bool queue, bool previous);
   void sayGameTime();
   void sayHealth();
+
+  // ---- quick-command shortcut layers (QuickCommands.cpp)
+  void reloadQuickKeyMap();
+  bool tryTriggerQuickLayer(const KeyEvent& k);
+  bool handleQuickKey(const KeyEvent& k);
+  void speakQuickLayerHelp(QuickLayer layer);
+  KeyMap quickKeys_;
+  QuickLayer quickLayer_ = QuickLayer::None;
 
   // ---- events & alerts (Events.cpp)
   void tick();  // about once a second

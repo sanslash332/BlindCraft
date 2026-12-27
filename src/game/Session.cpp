@@ -8,6 +8,7 @@
 #include <algorithm>
 
 #include "../core/Direction.h"
+#include "../core/KeyCombo.h"
 #include "../platform/Win.h"
 
 using namespace BWAPI;
@@ -17,6 +18,7 @@ namespace bc {
 Session::Session(Context& ctx) : ctx_(ctx), d_(ctx), menus_(ctx) {
   d_.numberOf = [this](Unit u) { return unitNumber(u); };
   loadKeyRemap();
+  reloadQuickKeyMap();
   loadCueSounds();
   rts_ = ctx_.config.getString("controls", "soundrts") != "classic";
   ctx_.keys.setRtsControls(rts_);
@@ -26,6 +28,7 @@ void Session::setRtsControls(bool on) {
   rts_ = on;
   zoom_ = false;
   target_ = nullptr;
+  quickLayer_ = QuickLayer::None;
   ctx_.keys.setRtsControls(on);
   ctx_.config.set("controls", on ? "soundrts" : "classic");
   ctx_.saveConfig();
@@ -36,6 +39,13 @@ void Session::setRtsControls(bool on) {
 
 void Session::onStart() {
   assignNumbers();
+  // Journal lines get the game time: "12:34".
+  ctx_.clock = [] {
+    if (!Broodwar->isInGame()) return std::string();
+    const int s = Broodwar->getFrameCount() / 24;
+    return std::to_string(s / 60) + (s % 60 < 10 ? ":0" : ":") + std::to_string(s % 60);
+  };
+  ctx_.note("game", "started on " + Broodwar->mapFileName());
   // Without this flag BWAPI blocks the player's own mouse and keyboard.
   Broodwar->enableFlag(Flag::UserInput);
   mapW_ = Broodwar->mapWidth();
@@ -89,12 +99,17 @@ void Session::onStart() {
 }
 
 void Session::onEnd(bool isWinner) {
+  silenceMovement();
+  quickLayer_ = QuickLayer::None;
   flushBatches();
   result_ = isWinner ? "VICTORY" : "DEFEAT";
 }
 
 void Session::onFrame() {
   if (rts_) followGroup();
+  watchUnits();
+  if (Broodwar->getFrameCount() % 2 == 0) movementSounds();
+  if (!dropJobs_.empty() && Broodwar->getFrameCount() % 6 == 0) checkDropJobs();
   if (ctx_.nowMs - lastTickMs_ >= 1000) {
     lastTickMs_ = ctx_.nowMs;
     tick();
@@ -117,15 +132,25 @@ void Session::setMode(Mode m) {
 
 void Session::onKey(const KeyEvent& k) {
   switch (k.kind) {
-    case KeyEvent::Kind::PassthroughOn: ctx_.say("KEYS_TO_STARCRAFT"); return;
+    case KeyEvent::Kind::PassthroughOn: quickLayer_ = QuickLayer::None; ctx_.say("KEYS_TO_STARCRAFT"); return;
     case KeyEvent::Kind::PassthroughOff: ctx_.say("KEYS_TO_BLINDCRAFT"); return;
-    case KeyEvent::Kind::ChatStarted: ctx_.say("CHAT_OPEN"); return;
+    case KeyEvent::Kind::ChatStarted: quickLayer_ = QuickLayer::None; ctx_.say("CHAT_OPEN"); return;
     case KeyEvent::Kind::ChatEnded: ctx_.say("CHAT_CLOSED"); return;
     case KeyEvent::Kind::Key: break;
+  }
+  if (!k.repeat) {
+    const std::string name = KeyCombo{k.vk, k.ctrl, k.shift, k.alt}.name();
+    ctx_.note("key", name.empty() ? "key " + std::to_string(k.vk) : name);
+  }
+  // Ctrl+Shift+F2: a bug report of the last few minutes, from anywhere.
+  if (k.vk == VK_F2 && k.ctrl && k.shift) {
+    if (!k.repeat) writeReport();
+    return;
   }
   // F10 is StarCraft's game menu key; StarCraft's own menu doesn't read, so
   // BlindCraft's spoken one opens instead, over anything else.
   if (k.vk == VK_F10 && !k.repeat) {
+    quickLayer_ = QuickLayer::None;
     menus_.clear();
     openGameMenu();
     return;
@@ -140,10 +165,15 @@ void Session::onKey(const KeyEvent& k) {
     return;
   }
   if (k.vk == VK_PAUSE) {
+    quickLayer_ = QuickLayer::None;
     togglePause();
     return;
   }
   if (rts_) {
+    // Quick-command layers are evaluated on the raw physical key before the
+    // legacy rts_keys remap so personal keys.ini bindings are never distorted.
+    if (handleQuickKey(k)) return;
+    if (tryTriggerQuickLayer(k)) return;
     KeyEvent key = k;
     applyRemap(key);  // custom keys act as the default key of their action
     const bool ordersKey = key.vk == 'A' || key.vk == VK_RETURN || key.vk == VK_BACK;
@@ -368,6 +398,7 @@ void Session::help() {
   if (mode_ == Mode::Select) ctx_.say("HELP_SELECTION");
   else ctx_.say("HELP_NAVIGATION");
   ctx_.announce("HELP_GLOBAL");
+  ctx_.announce("HELP_REPORT");
 }
 
 } // namespace bc

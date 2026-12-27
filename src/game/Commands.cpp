@@ -20,8 +20,45 @@ Position tileCentre(TilePosition t) { return Position(t.x * 32 + 16, t.y * 32 + 
 
 bool isZergMorphFrom(UnitType from, UnitType to) {
   // Lair/Hive, Greater Spire, Sunken/Spore, Lurker, Guardian/Devourer.
+  // Infested Command Centers train Infested Terrans rather than morphing.
   return to.whatBuilds().first == from && from.getRace() == Races::Zerg && !from.isWorker() &&
-         from != UnitTypes::Zerg_Larva;
+         from != UnitTypes::Zerg_Larva && from != UnitTypes::Zerg_Infested_Command_Center;
+}
+
+// Mirrors StarCraft: Brood War's split between Build (B) and Advanced Build (V)
+// so basic and advanced buildings can keep their official non-colliding hotkeys.
+bool isAdvancedBuilding(UnitType t) {
+  switch (t.getID()) {
+    // Terran advanced
+    case UnitTypes::Enum::Terran_Factory:
+    case UnitTypes::Enum::Terran_Starport:
+    case UnitTypes::Enum::Terran_Science_Facility:
+    case UnitTypes::Enum::Terran_Armory:
+    // Zerg advanced
+    case UnitTypes::Enum::Zerg_Spire:
+    case UnitTypes::Enum::Zerg_Queens_Nest:
+    case UnitTypes::Enum::Zerg_Nydus_Canal:
+    case UnitTypes::Enum::Zerg_Ultralisk_Cavern:
+    case UnitTypes::Enum::Zerg_Defiler_Mound:
+    // Protoss advanced
+    case UnitTypes::Enum::Protoss_Robotics_Facility:
+    case UnitTypes::Enum::Protoss_Stargate:
+    case UnitTypes::Enum::Protoss_Citadel_of_Adun:
+    case UnitTypes::Enum::Protoss_Robotics_Support_Bay:
+    case UnitTypes::Enum::Protoss_Fleet_Beacon:
+    case UnitTypes::Enum::Protoss_Templar_Archives:
+    case UnitTypes::Enum::Protoss_Observatory:
+    case UnitTypes::Enum::Protoss_Arbiter_Tribunal:
+      return true;
+    default:
+      return false;
+  }
+}
+
+// Unit abilities that act immediately without requiring a target tile or unit.
+bool isImmediateTech(TechType tech) {
+  return tech == TechTypes::Stim_Packs || tech == TechTypes::Archon_Warp ||
+         tech == TechTypes::Dark_Archon_Meld;
 }
 
 }  // namespace
@@ -33,7 +70,7 @@ void Session::voiceYes() {
     voices_.yes(u->getType().getID(), panOf(u->getTilePosition()));
     lastVoiced_ = nullptr;  // an order resets the "clicked too often" count
   } else {
-    voiceYes();
+    ctx_.audio.commandOk();
   }
 }
 
@@ -50,6 +87,7 @@ void Session::voiceWhat(Unit u) {
 }
 
 void Session::reportResult(bool ok, const std::string& okText) {
+  ctx_.note("result", ok ? "ok" : "refused: " + bwapiError());
   if (ok) {
     voiceYes();
     ctx_.sayText(okText);
@@ -94,14 +132,24 @@ void Session::command(char which, bool queue) {
                                    return std::any_of(units.begin(), units.end(), [&](Unit u) { return u->getID() == e.first; });
                                  }),
                   j.units.end());
+  cancelDropJobs(units);  // a new order replaces getting out somewhere
   // Ground units with no way there on foot are told so, not sent.
   std::vector<std::string> noPath;
-  int accepted = 0;
+  int accepted = 0, droppingOff = 0;
   std::vector<Unit> sent;
   std::vector<Position> sentSpots;
+  std::string refused;  // for the journal: who StarCraft turned down, and why
   for (size_t i = 0; i < units.size(); ++i) {
     Unit u = units[i];
     const Position to = spots[i];
+    // Still in a transport: it takes them there and lets them out, then they go on.
+    if (toPlace && u->isLoaded() && (which == 'M' || which == 'A' || which == 'G' || which == 'P')) {
+      if (dropOff(u, to, which == 'A' ? Then::Attack : Then::Move, UnitTypes::None, TilePositions::Invalid, to)) {
+        ++accepted;
+        ++droppingOff;
+      }
+      continue;
+    }
     if (toPlace && !u->isFlying() && !u->getType().isBuilding() && !u->hasPath(to)) {
       if (noPath.size() < 6) noPath.push_back(unitName(u));
       continue;
@@ -120,8 +168,15 @@ void Session::command(char which, bool queue) {
       ++accepted;
       sent.push_back(u);
       sentSpots.push_back(to);
+    } else if (refused.size() < 300) {
+      refused += " " + unitLabel(u) + " (" + bwapiError() + ")";
     }
   }
+  ctx_.note("order", std::string("order ") + which + (queue ? " queued" : "") + " to " + d_.where(cursor_) + ": " +
+                         std::to_string(accepted) + " of " + std::to_string(units.size()) + " accepted" +
+                         (droppingOff ? ", " + std::to_string(droppingOff) + " getting out of transports first" : "") +
+                         (noPath.empty() ? "" : ", no ground path for " + std::to_string(noPath.size())) +
+                         (refused.empty() ? "" : ", refused:" + refused));
   if (!noPath.empty()) {
     std::string who;
     for (const auto& n : noPath) who += (who.empty() ? "" : ", ") + n;
@@ -187,21 +242,34 @@ Menu Session::actionMenu(const std::vector<Unit>& units) {
     Unit t = in.first;
     orders.items.push_back({ctx_.t("ACTION_UNLOAD_FROM", {unitName(t)}),
                             [this, units, t] {
+                              // Out onto open ground near the transport (a flyer over a
+                              // cliff or water moves to the nearest), followed up till out.
                               int n = 0;
                               for (Unit u : units)
-                                if (u->exists() && u->isLoaded() && u->getTransport() == t && t->unload(u)) ++n;
-                              reportResult(n > 0, ctx_.t("UNLOADING", {arg(n)}));
-                            }});
+                                if (u->exists() && u->isLoaded() && u->getTransport() == t &&
+                                    dropOff(u, t->getPosition(), Then::Nothing))
+                                  ++n;
+                              if (n == 0) return;  // dropOff said why
+                              voiceYes();
+                              ctx_.say("UNLOADING", {arg(n)});
+                            },
+                            false, "act.unload_from", QuickLayer::Actions, true});
   }
   const bool mobile = any([](Unit u) { return !u->getType().isBuilding() || u->isLifted(); });
   if (mobile) {
-    orders.items.push_back({ctx_.t("ACTION_MOVE"), [this] { command('M', false); }});
-    orders.items.push_back({ctx_.t("ACTION_ATTACK"), [this] { command('A', false); }});
-    orders.items.push_back({ctx_.t("ACTION_PATROL"), [this] { command('P', false); }});
-    orders.items.push_back({ctx_.t("ACTION_HOLD"), [this] { command('D', false); }});
+    orders.items.push_back({ctx_.t("ACTION_MOVE"), [this] { command('M', false); }, false,
+                            "act.move", QuickLayer::Actions, false});
+    orders.items.push_back({ctx_.t("ACTION_ATTACK"), [this] { command('A', false); }, false,
+                            "act.attack", QuickLayer::Actions, false});
+    orders.items.push_back({ctx_.t("ACTION_PATROL"), [this] { command('P', false); }, false,
+                            "act.patrol", QuickLayer::Actions, false});
+    orders.items.push_back({ctx_.t("ACTION_HOLD"), [this] { command('D', false); }, false,
+                            "act.hold", QuickLayer::Actions, true});
   }
-  orders.items.push_back({ctx_.t("ACTION_STOP"), [this] { command('S', false); }});
-  orders.items.push_back({ctx_.t("ACTION_SMART"), [this] { command('G', false); }});
+  orders.items.push_back({ctx_.t("ACTION_STOP"), [this] { command('S', false); }, false,
+                          "act.stop", QuickLayer::Actions, true});
+  orders.items.push_back({ctx_.t("ACTION_SMART"), [this] { command('G', false); }, false,
+                          "act.smart", QuickLayer::Actions, false});
   if (any([](Unit u) { return u->getType().isWorker(); })) {
     orders.items.push_back({ctx_.t("ACTION_BUILD"), [this] { openBuildMenu(); }});
     orders.items.push_back({ctx_.t("ACTION_RETURN_CARGO"), [this, units] {
@@ -209,24 +277,24 @@ Menu Session::actionMenu(const std::vector<Unit>& units) {
       for (Unit u : units)
         if (u->exists() && u->canReturnCargo() && u->returnCargo()) ++n;
       reportResult(n > 0, ctx_.t("ORDER_RETURN", {arg(n)}));
-    }});
+    }, false, "act.return_cargo", QuickLayer::Actions, true});
   }
-  auto addAll = [&](const char* key, auto can, auto act, const char* okKey) {
+  auto addAll = [&](const char* key, const char* orderId, bool immediate, auto can, auto act, const char* okKey) {
     if (!any(can)) return;
     orders.items.push_back({ctx_.t(key), [this, units, can, act, okKey] {
       int n = 0;
       for (Unit u : units)
         if (u->exists() && can(u) && act(u)) ++n;
       reportResult(n > 0, ctx_.t(okKey, {arg(n)}));
-    }});
+    }, false, orderId, QuickLayer::Actions, immediate});
   };
-  addAll("ACTION_SIEGE", [](Unit u) { return u->canSiege(); }, [](Unit u) { return u->siege(); }, "ORDER_DONE");
-  addAll("ACTION_UNSIEGE", [](Unit u) { return u->canUnsiege(); }, [](Unit u) { return u->unsiege(); }, "ORDER_DONE");
-  addAll("ACTION_BURROW", [](Unit u) { return u->canBurrow(); }, [](Unit u) { return u->burrow(); }, "ORDER_DONE");
-  addAll("ACTION_UNBURROW", [](Unit u) { return u->canUnburrow(); }, [](Unit u) { return u->unburrow(); }, "ORDER_DONE");
-  addAll("ACTION_CLOAK", [](Unit u) { return u->canCloak(); }, [](Unit u) { return u->cloak(); }, "ORDER_DONE");
-  addAll("ACTION_DECLOAK", [](Unit u) { return u->canDecloak(); }, [](Unit u) { return u->decloak(); }, "ORDER_DONE");
-  addAll("ACTION_UNLOAD_ALL", [](Unit u) { return u->canUnloadAll(); }, [](Unit u) { return u->unloadAll(); }, "ORDER_DONE");
+  addAll("ACTION_SIEGE", "act.siege", true, [](Unit u) { return u->canSiege(); }, [](Unit u) { return u->siege(); }, "ORDER_DONE");
+  addAll("ACTION_UNSIEGE", "act.unsiege", true, [](Unit u) { return u->canUnsiege(); }, [](Unit u) { return u->unsiege(); }, "ORDER_DONE");
+  addAll("ACTION_BURROW", "act.burrow", true, [](Unit u) { return u->canBurrow(); }, [](Unit u) { return u->burrow(); }, "ORDER_DONE");
+  addAll("ACTION_UNBURROW", "act.unburrow", true, [](Unit u) { return u->canUnburrow(); }, [](Unit u) { return u->unburrow(); }, "ORDER_DONE");
+  addAll("ACTION_CLOAK", "act.cloak", true, [](Unit u) { return u->canCloak(); }, [](Unit u) { return u->cloak(); }, "ORDER_DONE");
+  addAll("ACTION_DECLOAK", "act.decloak", true, [](Unit u) { return u->canDecloak(); }, [](Unit u) { return u->decloak(); }, "ORDER_DONE");
+  addAll("ACTION_UNLOAD_ALL", "act.unload_all", true, [](Unit u) { return u->canUnloadAll(); }, [](Unit u) { return u->unloadAll(); }, "ORDER_DONE");
   // ---- SCVs repair machines and Terran buildings (yours or an ally's)
   if (any([](Unit u) { return u->getType() == UnitTypes::Terran_SCV; })) {
     orders.items.push_back({ctx_.t("ACTION_REPAIR"), [this, units] {
@@ -252,7 +320,7 @@ Menu Session::actionMenu(const std::vector<Unit>& units) {
       }
       ctx_.audio.error();
       ctx_.say("NOTHING_TO_REPAIR");
-    }});
+    }, false, "act.repair", QuickLayer::Actions, false});
   }
   // ---- loading, like SoundRTS's load and unload orders
   const bool transports = any([](Unit u) { return u->getType().spaceProvided() > 0 && u->isCompleted(); });
@@ -263,7 +331,7 @@ Menu Session::actionMenu(const std::vector<Unit>& units) {
     orders.items.push_back({ctx_.t("ACTION_LOAD_TARGET") + ", " + ctx_.t("NEEDS_VENTRAL_SACS"), [this] {
       ctx_.audio.error();
       ctx_.say("OVERLORD_NEEDS_SACS");
-    }});
+    }, false, "act.load_target", QuickLayer::Actions, false});
   } else if (transports) {
     // Just the Tab target: one unit of yours, chosen with Tab.
     orders.items.push_back({ctx_.t("ACTION_LOAD_TARGET"), [this, units] {
@@ -279,7 +347,7 @@ Menu Session::actionMenu(const std::vector<Unit>& units) {
         }
       ctx_.audio.error();
       ctx_.say("CANT_LOAD_TARGET", {unitName(target_)});
-    }});
+    }, false, "act.load_target", QuickLayer::Actions, false});
     // Everyone of yours on the square (zoomed in: on the tile).
     orders.items.push_back({ctx_.t("ACTION_LOAD_HERE"), [this, units] {
       std::vector<Unit> wanted = rts_ && !zoom_ ? squareUnits(squareX_, squareY_) : d_.unitsOnTile(cursor_);
@@ -296,16 +364,36 @@ Menu Session::actionMenu(const std::vector<Unit>& units) {
         }
       }
       reportResult(n > 0, ctx_.t("LOADING", {arg(n)}));
-    }});
+    }, false, "act.load_here", QuickLayer::Actions, false});
     // Flying transports: go to the square (or target) and let everyone out there.
     if (any([](Unit u) { return u->getType().spaceProvided() > 0 && u->getType().isFlyer(); })) {
       orders.items.push_back({ctx_.t("ACTION_UNLOAD_THERE"), [this, units] {
-        const Position at = tileCentre(target_ && target_->exists() ? target_->getTilePosition() : cursor_);
+        // The Tab target's place (not a unit inside a transport, which has
+        // none of its own), else the cursor; then the nearest open ground.
+        const bool targetHere = target_ && target_->exists() && !target_->isLoaded();
+        const Position wanted = tileCentre(targetHere ? target_->getTilePosition() : cursor_);
+        const Position at = dropSpot(wanted);
+        if (!at.isValid()) {
+          ctx_.note("drop", "unload there: no open ground near " + d_.where(cursor_));
+          ctx_.audio.error();
+          ctx_.say("DROP_NO_GROUND", {ctx_.t("WHAT_UNITS")});
+          return;
+        }
         int n = 0;
-        for (Unit t : units)
-          if (t->exists() && t->getType().isFlyer() && !t->getLoadedUnits().empty() && t->unloadAll(at)) ++n;
-        reportResult(n > 0, ctx_.t("UNLOADING_THERE", {d_.where(cursor_)}));
-      }});
+        for (Unit t : units) {
+          if (!t->exists() || !t->getType().isFlyer() || t->getLoadedUnits().empty()) continue;
+          const Unitset inside = t->getLoadedUnits();
+          const bool ok = t->unloadAll(at);
+          ctx_.note("order", unitLabel(t) + " unload all at (" + std::to_string(at.x / 32) + "," +
+                                 std::to_string(at.y / 32) + "): " + (ok ? "accepted" : bwapiError()));
+          if (!ok) continue;
+          ++n;
+          // Follow each one up until it's out (StarCraft can stop short).
+          for (Unit p : inside) dropOff(p, at, Then::Nothing, UnitTypes::None, TilePositions::Invalid,
+                                        Positions::Invalid, false);  // unloadAll is flying it there
+        }
+        reportResult(n > 0, ctx_.t("UNLOADING_THERE", {d_.where(TilePosition(at))}));
+      }, false, "act.unload_there", QuickLayer::Actions, false});
     }
   }
   const bool passengers = any([](Unit u) {
@@ -331,21 +419,21 @@ Menu Session::actionMenu(const std::vector<Unit>& units) {
         ctx_.audio.error();
         ctx_.say("NO_TRANSPORT_ROOM");
       }
-    }});
+    }, false, "act.get_in", QuickLayer::Actions, false});
   }
-  addAll("ACTION_LIFT", [](Unit u) { return u->canLift(); }, [](Unit u) { return u->lift(); }, "ORDER_DONE");
+  addAll("ACTION_LIFT", "act.lift", true, [](Unit u) { return u->canLift(); }, [](Unit u) { return u->lift(); }, "ORDER_DONE");
   {
     const TilePosition c = cursor_;
-    addAll("ACTION_LAND", [](Unit u) { return u->canLand(); },
+    addAll("ACTION_LAND", "act.land", false, [](Unit u) { return u->canLand(); },
            [c](Unit u) {
              const UnitType t = u->getType();
              return u->land(TilePosition(c.x - t.tileWidth() / 2, c.y - t.tileHeight() / 2));
            },
            "ORDER_DONE");
-    addAll("ACTION_RALLY", [](Unit u) { return u->canSetRallyPosition(); },
+    addAll("ACTION_RALLY", "act.rally", false, [](Unit u) { return u->canSetRallyPosition(); },
            [c](Unit u) { return u->setRallyPoint(tileCentre(c)); }, "ORDER_RALLY");
   }
-  addAll("ACTION_CANCEL",
+  addAll("ACTION_CANCEL", "act.cancel", true,
          [](Unit u) {
            return u->canCancelTrain() || u->canCancelConstruction() || u->canCancelResearch() ||
                   u->canCancelUpgrade() || u->canCancelMorph() || u->canCancelAddon();
@@ -392,7 +480,7 @@ Menu Session::actionMenu(const std::vector<Unit>& units) {
             }
           ctx_.audio.error();
           ctx_.sayText(d_.lastError());
-        }});
+        }, false, "addon." + t.getName(), QuickLayer::Produce, true});
       } else if (isZergMorphFrom(pt, t) || (t.isBuilding() && direct && pt.isBuilding())) {
         page.items.push_back({ctx_.t("MORPH_ITEM", {label}), [this, units, t, pt] {
           int n = 0;
@@ -402,9 +490,10 @@ Menu Session::actionMenu(const std::vector<Unit>& units) {
               if (t.isBuilding()) break;  // one Lair, not three
             }
           reportResult(n > 0, ctx_.t("MORPH_STARTED", {d_.counted(t, n)}));
-        }});
+        }, false, "morph." + t.getName(), QuickLayer::Produce, true});
       } else {
-        page.items.push_back({label, [this, t] { train(t); }, true});
+        page.items.push_back({label, [this, t] { train(t); }, true,
+                              "train." + t.getName(), QuickLayer::Produce, true});
         if (helperOn("produce")) {
           bool already = false;
           for (Unit u : units) {
@@ -421,7 +510,8 @@ Menu Session::actionMenu(const std::vector<Unit>& units) {
         continue;
       std::string label = ctx_.t("RESEARCH_ITEM", {d_.name(tech), d_.cost(tech.mineralPrice(), tech.gasPrice(), 0)});
       if (me->isResearching(tech)) label += ", " + ctx_.t("IN_PROGRESS");
-      page.items.push_back({label, [this, tech] { research(tech); }});
+      page.items.push_back({label, [this, tech] { research(tech); }, false,
+                            "research." + tech.getName(), QuickLayer::Produce, true});
     }
     for (UpgradeType up : UpgradeTypes::allUpgradeTypes()) {
       if (up.whatUpgrades() != pt || !me) continue;
@@ -430,7 +520,8 @@ Menu Session::actionMenu(const std::vector<Unit>& units) {
       std::string label = ctx_.t("UPGRADE_ITEM", {d_.name(up), arg(level + 1), arg(me->getMaxUpgradeLevel(up)),
                                                   d_.cost(up.mineralPrice(level + 1), up.gasPrice(level + 1), 0)});
       if (me->isUpgrading(up)) label += ", " + ctx_.t("IN_PROGRESS");
-      page.items.push_back({label, [this, up] { upgrade(up); }});
+      page.items.push_back({label, [this, up] { upgrade(up); }, false,
+                            "upgrade." + up.getName(), QuickLayer::Produce, true});
     }
     menu.pages.push_back(std::move(page));
   }
@@ -452,7 +543,8 @@ Menu Session::actionMenu(const std::vector<Unit>& units) {
       std::string label = d_.name(tech);
       if (tech.energyCost() > 0) label += ", " + ctx_.t("ENERGY_COST", {arg(tech.energyCost())});
       if (!usable) label += ", " + ctx_.t("UNAVAILABLE");
-      spells.items.push_back({label, [this, tech] { useTech(tech); }});
+      spells.items.push_back({label, [this, tech] { useTech(tech); }, false,
+                              "tech." + tech.getName(), QuickLayer::Actions, isImmediateTech(tech)});
     }
   }
   menu.pages.push_back(std::move(spells));
@@ -578,6 +670,9 @@ Unit Session::pickWorker(UnitType building) const {
   auto consider = [&](Unit u, bool strict) {
     if (!u->exists() || u->getType() != workerType || !u->isCompleted()) return;
     if (u->isConstructing() || u->getOrder() == Orders::PlaceBuilding) return;  // busy building
+    if (u->isLoaded() && !strict && std::find(selection_.begin(), selection_.end(), u) == selection_.end())
+      return;  // one in a transport only when you chose it
+    if (u->isLoaded() && strict) return;
     if (strict && !(u->isIdle() || (u->isGatheringMinerals() && !u->isCarryingMinerals()))) return;
     const int dist = u->getDistance(at);
     if (dist < bestDist) {
@@ -595,13 +690,17 @@ Unit Session::pickWorker(UnitType building) const {
 }
 
 void Session::placeBuilding(Unit worker, UnitType type) {
+  // A worker in a transport can't be asked whether it fits, or build; the
+  // spot is found without it, then it's dropped off there first.
+  const bool inside = worker->isLoaded();
+  Unit builder = inside ? nullptr : worker;
   TilePosition spot = TilePositions::Invalid;
   if (type.isRefinery()) {
     int bestDist = INT_MAX;
     for (Unit g : Broodwar->getGeysers()) {
       const TilePosition p = g->getTilePosition();
       const int dist = p.getApproxDistance(cursor_);
-      if (dist < bestDist && dist <= 15 && Broodwar->canBuildHere(p, type, worker)) {
+      if (dist < bestDist && dist <= 15 && Broodwar->canBuildHere(p, type, builder)) {
         bestDist = dist;
         spot = p;
       }
@@ -609,7 +708,7 @@ void Session::placeBuilding(Unit worker, UnitType type) {
   } else if (rts_ && !zoom_ && !(target_ && target_->exists())) {
     // Sound RTS controls on a square: the best spot on the square, else
     // spiral out from its centre below.
-    spot = fitOnSquare(type, squareX_, squareY_, nullptr, worker);
+    spot = fitOnSquare(type, squareX_, squareY_, nullptr, builder);
   }
   if (!spot.isValid() && !type.isRefinery()) {
     // Centre the footprint on the cursor, then spiral outwards.
@@ -619,7 +718,7 @@ void Session::placeBuilding(Unit worker, UnitType type) {
         for (int dx = -r; dx <= r; ++dx) {
           if (std::max(std::abs(dx), std::abs(dy)) != r) continue;  // ring only
           const TilePosition p(origin.x + dx, origin.y + dy);
-          if (p.isValid() && Broodwar->canBuildHere(p, type, worker)) {
+          if (p.isValid() && Broodwar->canBuildHere(p, type, builder)) {
             spot = p;
             break;
           }
@@ -631,14 +730,27 @@ void Session::placeBuilding(Unit worker, UnitType type) {
     ctx_.audio.error();
     if (rts_ && !zoom_) {
       std::string why;
-      fitOnSquare(type, squareX_, squareY_, &why, worker);
+      fitOnSquare(type, squareX_, squareY_, &why, builder);
       ctx_.sayText(ctx_.t("BUILD_DOESNT_FIT", {d_.name(type), why}) + ". " + ctx_.t("BUILD_PRESS_B"));
     } else {
       ctx_.say("CANNOT_BUILD_NEAR", {d_.name(type)});
     }
     return;
   }
-  if (!worker->build(type, spot)) {
+  if (inside) {
+    const Position centre(spot.x * 32 + type.tileWidth() * 16, spot.y * 32 + type.tileHeight() * 16);
+    const std::string from = unitName(worker->getTransport());
+    if (!dropOff(worker, centre, Then::Build, type, spot)) return;  // it said why
+    noteManual({worker}, false);
+    voiceYes();
+    ctx_.say("BUILD_AFTER_DROP", {unitName(worker), from, d_.name(type),
+                                  squareName(spot.x / squareSize(), spot.y / squareSize())});
+    return;
+  }
+  const bool built = worker->build(type, spot);
+  ctx_.note("order", unitLabel(worker) + " build " + type.getName() + " at (" + std::to_string(spot.x) + "," +
+                         std::to_string(spot.y) + "): " + (built ? "accepted" : bwapiError()));
+  if (!built) {
     ctx_.audio.error();
     ctx_.sayText(d_.lastError());
     return;
@@ -686,7 +798,7 @@ MenuPage Session::buildPage() {
         return;
       }
       placeBuilding(w, t);
-    }});
+    }, false, "build." + t.getName(), isAdvancedBuilding(t) ? QuickLayer::BuildAdvanced : QuickLayer::Build, false});
   }
   return page;
 }

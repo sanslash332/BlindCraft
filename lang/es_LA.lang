@@ -1279,3 +1279,32 @@ CUE_USE_RACE_SOUND=Usar el sonido de colocación propio de cada raza en StarCraf
 SQUARE_SEEN_EARLIER=visto antes: {0}
 SQUARE_SEEN_RESOURCES=unos {0} recursos restantes la última vez que se vio
 SQUARE_FOGGED=fuera de la vista
+
+# ---- getting out of transports, bug reports
+DROP_NO_GROUND=No hay terreno libre cerca de ahí para que {0} baje
+DROP_FAILED={0} no pudo bajar de {1}: {2}. Ctrl+Mayús+F2 guarda un informe de lo que pasó.
+DROP_WHY_TIMEOUT=no llegó a terreno libre a tiempo
+DROP_WHY_REFUSED=StarCraft no lo dejó bajar ahí
+DROPPED_OFF={0} bajó de {1}, {2}
+DROPPED_BUILDING={0} bajó de {1} y va a construir {2}
+BUILD_AFTER_DROP={0} baja primero de {1} y luego construye {2}, cuadro {3}
+REPORT_SAVED=Informe de errores guardado como {0} en la carpeta reports junto a BlindCraft, y copiado al portapapeles: pégalo a Claude o en un issue de GitHub.
+REPORT_SAVED_NO_CLIP=Informe de errores guardado como {0} en la carpeta reports junto a BlindCraft.
+REPORT_FAILED=No se pudo guardar el informe de errores en {0}
+HELP_REPORT=¿Algo salió mal? Ctrl+Mayús+F2 guarda los últimos cinco minutos como informe de errores y los copia al portapapeles.
+
+# ---- footsteps and engines
+MOVE_SOUNDS=Pasos y motores de las unidades en movimiento
+MOVE_SOUNDS_OWN=Quien controlas: {0}
+MOVE_SOUNDS_ENEMY=Enemigos moviéndose en tu cuadro o junto a él: {0}
+MOVE_SOUNDS_VOLUME=Volumen: {0} por ciento; Intro para el siguiente nivel
+
+# ---- subcapas de atajos rápidos
+QUICK_LAYER_ACTIONS=Acciones
+QUICK_LAYER_PRODUCE=Entrenar
+QUICK_LAYER_BUILD=Construir
+QUICK_LAYER_BUILD_ADV=Construcción avanzada
+QUICK_NO_ORDERS=No hay órdenes de {0} disponibles para tu selección
+QUICK_NO_MATCH=Sin atajo para esa tecla
+QUICK_CANCELLED=Cancelado
+QUICK_HELP={0}: {1}

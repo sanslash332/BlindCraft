@@ -24,6 +24,7 @@
 #include <memory>
 #include <string>
 
+#include "core/KeyMap.h"
 #include "game/Context.h"
 #include "game/MenuReader.h"
 #include "game/Session.h"
@@ -150,6 +151,9 @@ int run(int argc, char** argv) {
   const std::string base = exeDir();
   ctx.configPath = joinPath(base, "blindcraft.ini");
   ctx.langDir = joinPath(base, "lang");
+  ctx.keymapsDir = joinPath(base, "keymaps");
+  ctx.userKeysPath = joinPath(base, "keys.ini");
+  KeyMap::ensureUserKeysFile(ctx.userKeysPath);
   ctx.config.load(ctx.configPath);
 
   if (!ctx.loadLanguage(ctx.config.getString("language", "en"))) ctx.loadLanguage("en");
@@ -220,7 +224,11 @@ int run(int argc, char** argv) {
   if (!ctx.keys.start()) ctx.announce("ERR_KEYBOARD_HOOK");
 
   ctx.scDir = scDir;
-  ctx.log = [](const std::string& line) { appendToLog(exeDir(), line); };
+  ctx.log = [&ctx](const std::string& line) {
+    appendToLog(exeDir(), line);
+    ctx.note("log", line);
+  };
+  ctx.speech.onSay = [&ctx](const std::string& text) { ctx.note("say", text); };
   GameSetup setup(ctx, scDir);
   MenuReader screens(ctx);
   GameChoice chosen = setup.lastChoice();  // what StarCraft was last told to start
