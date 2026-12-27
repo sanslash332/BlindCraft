@@ -17,8 +17,7 @@ namespace bc {
 
 Session::Session(Context& ctx) : ctx_(ctx), d_(ctx), menus_(ctx) {
   d_.numberOf = [this](Unit u) { return unitNumber(u); };
-  loadKeyRemap();
-  reloadQuickKeyMap();
+  reloadKeys();
   loadCueSounds();
   rts_ = ctx_.config.getString("controls", "soundrts") != "classic";
   ctx_.keys.setRtsControls(rts_);
@@ -175,7 +174,7 @@ void Session::onKey(const KeyEvent& k) {
     if (handleQuickKey(k)) return;
     if (tryTriggerQuickLayer(k)) return;
     KeyEvent key = k;
-    applyRemap(key);  // custom keys act as the default key of their action
+    if (!applyRemap(key)) return;  // custom keys act as the built-in key of their action
     const bool ordersKey = key.vk == 'A' || key.vk == VK_RETURN || key.vk == VK_BACK;
     if ((!Broodwar->self() || Broodwar->isReplay()) && ordersKey) {
       ctx_.audio.error();

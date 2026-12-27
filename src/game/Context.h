@@ -24,7 +24,7 @@ struct Context {
   std::string langDir;
   std::string langCode;  // e.g. "en"
   std::string keymapsDir;
-  std::string userKeysPath;  // personal key overrides (keys.ini)
+  std::string keysDir;  // the player's own keys, keys/<language>.ini
   Translator tr;
   Speech speech;
   Audio audio;

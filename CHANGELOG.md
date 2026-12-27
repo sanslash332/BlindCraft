@@ -2,9 +2,23 @@
 
 Release notes are taken from the section matching the tag.
 
-## Unreleased
+## v0.1.0-alpha.46
 
-- **All six campaigns.** Game setup has a new "Campaign" item: choose an
+- **Quick layers** (contributed by sanslash332, PR #3): Alt+A, Alt+N, Alt+B
+  and Alt+V open the Actions, Train, Build and Advanced build layers of the
+  Sound RTS controls, where one letter gives an order with StarCraft's own
+  command-card hotkeys (Spanish StarCraft's for Spanish players). F1 in a
+  layer lists its keys. Also fixed: Infested Command Centers train
+  Infested Terrans again.
+- **One place for keys, per language.** The Key bindings menu now covers
+  the quick layers too, and it and the new key files are the same keys:
+  `keys\<language>.ini` next to BlindCraft.exe holds what you changed, for
+  the language you're playing in, on top of the standard
+  `keymaps\<language>.keys`. Changing keys in English leaves Spanish alone.
+  Keys you changed before move there by themselves.
+
+- **All six campaigns** (contributed by mojsior, PR #1, like the next five
+  items). Game setup has a new "Campaign" item: choose an
   episode and BlindCraft goes through StarCraft's menus to it, stopping only
   for what you have to decide (which player name, which mission).
 - **StarCraft's own screens are read aloud**: the main menu, player names,

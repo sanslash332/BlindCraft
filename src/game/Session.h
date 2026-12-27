@@ -117,23 +117,34 @@ class Session {
   void cycleLanguage();
   void writeMissingTranslations();
 
-  // ---- custom keys (KeyBindings.cpp), Sound RTS controls only
+  // ---- keys (KeyBindings.cpp): one KeyMap for the Sound RTS controls
+  // ([rts]) and the quick layers ([quick.*]), from built-in defaults,
+  // keymaps/en.keys, keymaps/<language>.keys and the player's own
+  // keys/<language>.ini, which the Key bindings menu edits. Each language
+  // has its own keys.
   struct Binding {
     int group;          // menu page
+    std::string id;     // action name in [rts], e.g. "units.here"
     std::string label;  // already translated
-    uint32_t def;       // default KeyCombo code
+    uint32_t def;       // built-in KeyCombo code
   };
   std::vector<Binding> rtsBindings() const;
-  void loadKeyRemap();
-  void saveKeyRemap();
-  uint32_t physicalFor(uint32_t logical) const;  // the key that does this action now
+  void reloadKeys();       // at start and when the language changes
+  bool saveKeys();         // the player's file for this language; false if it couldn't be written
+  void rebuildRemap();     // remap_ and the hook's Alt keys from keys_
+  void migrateOldKeys();   // rts_keys in blindcraft.ini (before alpha.46) into this language's file
+  std::string userKeysPath() const;
+  std::string keyLabel(const std::string& context, const std::string& id) const;
   void openKeyBindings(size_t page = 0, size_t item = 0);
   bool captureKey(const KeyEvent& k);  // true while waiting for a new key
-  void applyRemap(KeyEvent& k) const;
-  std::map<uint32_t, uint32_t> remap_;  // key pressed -> the default key it acts as
+  // Turns the key pressed into the built-in key of the action it now does;
+  // false if it now does nothing (its action moved to another key).
+  bool applyRemap(KeyEvent& k) const;
+  KeyMap keys_;      // what's in effect
+  KeyMap keysBase_;  // the same without the player's own file
+  std::map<uint32_t, uint32_t> remap_;  // key pressed -> the built-in key it acts as (0: nothing)
   bool capturing_ = false;
-  uint32_t captureFor_ = 0;
-  std::string captureLabel_;
+  std::string captureCtx_, captureId_, captureLabel_;
   size_t capturePage_ = 0, captureItem_ = 0;
 
   // Where a unit really is: a loaded unit is where its transport is.
@@ -356,11 +367,9 @@ class Session {
   void sayHealth();
 
   // ---- quick-command shortcut layers (QuickCommands.cpp)
-  void reloadQuickKeyMap();
   bool tryTriggerQuickLayer(const KeyEvent& k);
   bool handleQuickKey(const KeyEvent& k);
   void speakQuickLayerHelp(QuickLayer layer);
-  KeyMap quickKeys_;
   QuickLayer quickLayer_ = QuickLayer::None;
 
   // ---- events & alerts (Events.cpp)

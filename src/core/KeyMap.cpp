@@ -268,29 +268,27 @@ build.Protoss_Observatory = O
 build.Protoss_Arbiter_Tribunal = A
 )";
 
-constexpr const char* kUserKeysTemplate = R"(# BlindCraft - personal key overrides (keys.ini)
+constexpr const char* kUserKeysTemplate = R"(# BlindCraft - your own keys for @LANG@
 #
-# Use this file to customize quick-command layer triggers and shortcuts.
-# See keymaps/en.keys (or your language file in keymaps/) for the full list
-# of sections and action names.
+# These keys are for this language only: each language has its own file in
+# this folder, so changing keys while playing in one language leaves the
+# others alone. The Key bindings menu (F10, Settings) shows and changes the
+# same keys and rewrites this file when you change one there, so comments
+# you add here may be lost.
 #
-# WARNING: Any binding placed in this file overrides the active language
-# keymap. BlindCraft does not yet check for collisions inside this file; if
-# you assign two buildings or units from the same race/producer to the same
-# key, one of them may become unreachable until you resolve the conflict here.
+# Only keys that differ from the standard ones are listed. See
+# keymaps/en.keys (and keymaps/<your language>.keys) for every section and
+# action name. "none" leaves an action without a key.
 #
-# To disable a shortcut, set its value to "none".
+# [rts] is the Sound RTS controls; [quick.triggers] opens the quick layers;
+# [quick.actions], [quick.produce], [quick.build] and [quick.build_advanced]
+# are the keys inside each layer (one letter can mean different things for
+# different races).
 #
-# Example (remove the leading '#' to activate):
+# Example (remove the leading '#'):
 #
-# [quick.triggers]
-# layer.actions = Alt+A
-# layer.produce = Alt+N
-# layer.build = Alt+B
-# layer.build_advanced = Alt+V
-#
-# [quick.build]
-# build.Terran_Barracks = B
+# [rts]
+# units.here = Ctrl+Q
 #
 # [quick.produce]
 # train.Terran_Marine = M
@@ -429,9 +427,10 @@ bool KeyMap::loadFile(const std::string& path) {
 }
 
 void KeyMap::loadCascade(const std::string& keymapsDir, const std::string& langCode,
-                         const std::string& userKeysPath) {
+                         const std::string& userKeysPath, const KeyMap* extraDefaults) {
   // 1. Built-in code defaults.
   loadDefaults();
+  if (extraDefaults) merge(*extraDefaults);
   // 2. English preset file.
   if (!keymapsDir.empty()) {
     loadFile(keymapsDir + "/en.keys");
@@ -477,18 +476,28 @@ std::array<bool, 256> KeyMap::altVksInContext(const std::string& context) const 
   return out;
 }
 
-bool KeyMap::ensureUserKeysFile(const std::string& path) {
-  if (path.empty()) return false;
+std::string KeyMap::userFileHeader(const std::string& languageName) {
+  std::string t = kUserKeysTemplate;
+  const size_t at = t.find("@LANG@");
+  if (at != std::string::npos) t.replace(at, 6, languageName.empty() ? std::string("one language") : languageName);
+  return t;
+}
+
+std::string KeyMap::userKeysFile(const std::string& keysDir, const std::string& langCode) {
+  if (keysDir.empty() || !isValidLangCode(langCode)) return "";
+  return keysDir + "/" + langCode + ".ini";
+}
+
+bool KeyMap::writeFile(const std::string& path, const std::string& text) {
+  if (path.empty() || text.size() > kMaxKeyMapBytes) return false;
   const auto target = pathFromUtf8(path);
   std::error_code ec;
-  if (std::filesystem::exists(target, ec)) return true;
-
+  if (target.has_parent_path()) std::filesystem::create_directories(target.parent_path(), ec);
   auto tmp = target;
   tmp += ".tmp";
   {
     std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
     if (!f) return false;
-    const std::string text(kUserKeysTemplate);
     f.write(text.data(), static_cast<std::streamsize>(text.size()));
     if (!f) {
       f.close();
@@ -502,6 +511,52 @@ bool KeyMap::ensureUserKeysFile(const std::string& path) {
     return false;
   }
   return true;
+}
+
+bool KeyMap::ensureUserKeysFile(const std::string& path, const std::string& languageName) {
+  if (path.empty()) return false;
+  std::error_code ec;
+  if (std::filesystem::exists(pathFromUtf8(path), ec)) return true;
+  return writeFile(path, userFileHeader(languageName));
+}
+
+void KeyMap::merge(const KeyMap& other) {
+  for (const auto& c : other.contexts_)
+    for (const auto& a : c.second.actionToCode) bind(c.first, a.first, KeyCombo::fromCode(a.second));
+}
+
+std::vector<std::string> KeyMap::actions(const std::string& context) const {
+  std::vector<std::string> out;
+  auto it = contexts_.find(toLower(trim(context)));
+  if (it == contexts_.end()) return out;
+  for (const auto& a : it->second.actionToCode) out.push_back(a.first);
+  return out;  // std::map: already sorted
+}
+
+std::string KeyMap::overridesText(const KeyMap& base) const {
+  std::set<std::string> names;
+  for (const auto& c : contexts_) names.insert(c.first);
+  for (const auto& c : base.contexts_) names.insert(c.first);
+  std::string out;
+  for (const std::string& ctx : names) {
+    std::set<std::string> ids;
+    auto mine = contexts_.find(ctx);
+    auto theirs = base.contexts_.find(ctx);
+    if (mine != contexts_.end())
+      for (const auto& a : mine->second.actionToCode) ids.insert(a.first);
+    if (theirs != base.contexts_.end())
+      for (const auto& a : theirs->second.actionToCode) ids.insert(a.first);
+    std::string section;
+    for (const std::string& id : ids) {
+      const auto now = keyFor(ctx, id);
+      const auto was = base.keyFor(ctx, id);
+      if (now && was && now->code() == was->code()) continue;
+      if (!now && !was) continue;
+      section += id + " = " + (now ? now->name() : std::string("none")) + "\n";
+    }
+    if (!section.empty()) out += "\n[" + ctx + "]\n" + section;
+  }
+  return out;
 }
 
 }  // namespace bc

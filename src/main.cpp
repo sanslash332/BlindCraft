@@ -152,8 +152,7 @@ int run(int argc, char** argv) {
   ctx.configPath = joinPath(base, "blindcraft.ini");
   ctx.langDir = joinPath(base, "lang");
   ctx.keymapsDir = joinPath(base, "keymaps");
-  ctx.userKeysPath = joinPath(base, "keys.ini");
-  KeyMap::ensureUserKeysFile(ctx.userKeysPath);
+  ctx.keysDir = joinPath(base, "keys");
   ctx.config.load(ctx.configPath);
 
   if (!ctx.loadLanguage(ctx.config.getString("language", "en"))) ctx.loadLanguage("en");

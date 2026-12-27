@@ -9,7 +9,7 @@
 // Key design properties:
 //   - Zero hardcoded keys: all triggers and layer shortcuts come from KeyMap
 //     (cascading built-in defaults -> keymaps/en.keys -> keymaps/<lang>.keys
-//     -> user keys.ini).
+//     -> the player's keys/<lang>.ini), shared with the Key bindings menu.
 //   - Strict one-shot ("hit or miss"): any fresh key press closes the active
 //     sublayer immediately so the player can never get trapped in a modal state.
 //   - Immediate orders (train, upgrade, research, stop, hold, siege, etc.) run
@@ -57,24 +57,9 @@ std::string shortOrderLabel(const std::string& label) { return label.substr(0, l
 
 }  // namespace
 
-void Session::reloadQuickKeyMap() {
-  quickKeys_.loadCascade(ctx_.keymapsDir, ctx_.langCode, ctx_.userKeysPath);
-  // Push any Alt+<vk> bindings from triggers and quick layers dynamically to
-  // the low-level keyboard hook so user-customized Alt keys work everywhere.
-  std::array<bool, 256> alts{};
-  static const char* kAltContexts[] = {"quick.triggers", "quick.actions", "quick.produce",
-                                       "quick.build", "quick.build_advanced"};
-  for (const char* ctxName : kAltContexts) {
-    const auto ctxAlts = quickKeys_.altVksInContext(ctxName);
-    for (size_t i = 0; i < 256; ++i)
-      if (ctxAlts[i]) alts[i] = true;
-  }
-  ctx_.keys.setExtraAltKeys(alts);
-}
-
 bool Session::tryTriggerQuickLayer(const KeyEvent& k) {
   if (k.repeat) return false;
-  const auto triggers = quickKeys_.actionsFor("quick.triggers", comboFromEvent(k));
+  const auto triggers = keys_.actionsFor("quick.triggers", comboFromEvent(k));
   QuickLayer layer = QuickLayer::None;
   for (const std::string& id : triggers) {
     layer = quickLayerFromTriggerId(id);
@@ -98,7 +83,7 @@ bool Session::tryTriggerQuickLayer(const KeyEvent& k) {
   const char* ctxName = quickLayerContext(layer);
   const bool hasAny = std::any_of(orders.begin(), orders.end(), [&](const MenuItem& item) {
     return item.layer == layer && !item.orderId.empty() &&
-           quickKeys_.keyFor(ctxName, item.orderId).has_value();
+           keys_.keyFor(ctxName, item.orderId).has_value();
   });
   if (!hasAny) {
     ctx_.audio.error();
@@ -135,12 +120,12 @@ bool Session::handleQuickKey(const KeyEvent& k) {
   }
 
   const char* ctxName = quickLayerContext(active);
-  std::vector<std::string> wanted = quickKeys_.actionsFor(ctxName, comboFromEvent(k));
+  std::vector<std::string> wanted = keys_.actionsFor(ctxName, comboFromEvent(k));
   // Allow Shift+<letter> to match a plain <letter> shortcut and queue it.
   if (wanted.empty() && k.shift && !k.ctrl && !k.alt) {
     KeyCombo plain;
     plain.vk = k.vk;
-    wanted = quickKeys_.actionsFor(ctxName, plain);
+    wanted = keys_.actionsFor(ctxName, plain);
   }
 
   const MenuItem* match = nullptr;
@@ -185,7 +170,7 @@ void Session::speakQuickLayerHelp(QuickLayer layer) {
   std::string list;
   for (const MenuItem& item : orders) {
     if (item.layer != layer || item.orderId.empty()) continue;
-    const auto key = quickKeys_.keyFor(ctxName, item.orderId);
+    const auto key = keys_.keyFor(ctxName, item.orderId);
     if (!key) continue;
     const std::string keyText = key->name();
     if (keyText.empty()) continue;

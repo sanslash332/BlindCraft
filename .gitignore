@@ -8,4 +8,5 @@ package/
 *.user
 blindcraft.ini
 keys.ini
+keys/
 lang/missing_*.txt

@@ -821,7 +821,7 @@ static void testKeyMap() {
   {
     std::ifstream in(userKeys);
     std::string content((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    CHECK(content.find("WARNING") != std::string::npos);
+    CHECK(content.find("Key bindings menu") != std::string::npos);
     CHECK(content.find("[quick.triggers]") != std::string::npos);
   }
   // Ensure existing user file is never overwritten.
@@ -1157,6 +1157,37 @@ static void testKeyMapBalance() {
               files.size(), full, inheriting);
 }
 
+void testKeyOverrides() {
+  using bc::KeyMap;
+  KeyMap base;
+  base.parse("[rts]\nunits.here = Q\nunits.map = Ctrl+Q\n[quick.build]\nbuild.terran_barracks = B\n");
+  KeyMap mine = base;
+  CHECK(mine.overridesText(base).empty());  // nothing changed, nothing written
+  bc::KeyCombo k;
+  CHECK(bc::KeyCombo::parse("Ctrl+Q", k));
+  mine.bind("rts", "units.here", k);
+  mine.unbind("rts", "units.map");
+  CHECK(bc::KeyCombo::parse("X", k));
+  mine.bind("quick.build", "build.terran_bunker", k);
+  const std::string text = mine.overridesText(base);
+  CHECK(text.find("[rts]\nunits.here = Ctrl+Q\nunits.map = none\n") != std::string::npos);
+  CHECK(text.find("[quick.build]\nbuild.terran_bunker = X\n") != std::string::npos);
+  CHECK(text.find("barracks") == std::string::npos);
+  // Written out and read back over the base, it gives the same keys.
+  KeyMap again = base;
+  again.parse(text);
+  CHECK(again.overridesText(mine).empty());
+  CHECK(mine.overridesText(again).empty());
+  const auto ids = mine.actions("rts");
+  CHECK(ids.size() == 1 && ids[0] == "units.here");
+  KeyMap merged;
+  merged.merge(mine);
+  CHECK(merged.keyFor("quick.build", "build.terran_bunker").has_value());
+  CHECK(KeyMap::userKeysFile("keys", "en") == "keys/en.ini");
+  CHECK(KeyMap::userKeysFile("keys", "../x").empty());
+  CHECK(KeyMap::userFileHeader("English").find("for English") != std::string::npos);
+}
+
 int main() {
   testText();
   testLang();
@@ -1182,6 +1213,7 @@ int main() {
   testLangFiles();
   testJournal();
   testMoveSound();
+  testKeyOverrides();
   testLangBalance();
   testKeyMapBalance();
   std::printf("%d checks, %d failures\n", g_checks, g_failures);

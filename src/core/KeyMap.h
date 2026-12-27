@@ -81,11 +81,34 @@ class KeyMap {
   // Returns false if the file cannot be read or exceeds safety size limits.
   bool loadFile(const std::string& path);
 
-  // Executes the full 4-level cascade:
-  //   defaults -> keymaps/en.keys -> keymaps/<langCode>.keys -> userKeysPath.
+  // Executes the full cascade:
+  //   defaults (+ `extraDefaults`, e.g. the Sound RTS keys the game knows)
+  //   -> keymaps/en.keys -> keymaps/<langCode>.keys -> userKeysPath.
   // Missing files in the cascade are silently skipped.
   void loadCascade(const std::string& keymapsDir, const std::string& langCode,
-                   const std::string& userKeysPath);
+                   const std::string& userKeysPath, const KeyMap* extraDefaults = nullptr);
+
+  // Every binding of `other`, on top of this one's.
+  void merge(const KeyMap& other);
+
+  // The action IDs bound in `context`, sorted.
+  std::vector<std::string> actions(const std::string& context) const;
+
+  // What this map changes from `base`, as keymap text: each changed action
+  // with its key, "none" for one this map leaves without a key. This is what
+  // the Key bindings menu writes to the player's file.
+  std::string overridesText(const KeyMap& base) const;
+
+  // The player's own keys file for one language: keys/<code>.ini under
+  // `keysDir`; "" for an unsafe code.
+  static std::string userKeysFile(const std::string& keysDir, const std::string& langCode);
+
+  // Writes `text` to `path` through a temporary file, so a crash never
+  // leaves half a file. Makes the folder if need be.
+  static bool writeFile(const std::string& path, const std::string& text);
+
+  // The comment block at the top of a player's keys file.
+  static std::string userFileHeader(const std::string& languageName);
 
   // Returns all normalized (lowercase) actionIds bound to `combo` in `context`.
   std::vector<std::string> actionsFor(const std::string& context, const KeyCombo& combo) const;
@@ -102,10 +125,9 @@ class KeyMap {
   // custom Alt triggers are captured dynamically without hardcoding.
   std::array<bool, 256> altVksInContext(const std::string& context) const;
 
-  // Creates the user's personal `keys.ini` with explanatory comments, examples,
-  // and an override warning if it does not already exist. Never overwrites an
-  // existing file. Returns true if the file exists or was created successfully.
-  static bool ensureUserKeysFile(const std::string& path);
+  // Creates the player's keys file with the explanatory header if it does
+  // not exist yet. Never overwrites one. True if it exists or was created.
+  static bool ensureUserKeysFile(const std::string& path, const std::string& languageName = "");
 
   // Validates a language code before building a path under keymaps/ (prevents
   // path traversal such as "../").
