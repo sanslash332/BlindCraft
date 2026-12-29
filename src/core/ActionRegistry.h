@@ -81,22 +81,28 @@ enum class ActionId : uint16_t {
   RtsMarker5Go,
   RtsMarker5Set,
 
-  // ---- [rts] Targets (4 actions) ----
+  // ---- [rts] Targets (5 actions) ----
   RtsTargetNext,
   RtsTargetPrev,
   RtsTargetUseful,
+  RtsTargetUsefulPrev,
   RtsTargetExamine,
 
-  // ---- [rts] Units (75 actions) ----
+  // ---- [rts] Units (80 actions) ----
   RtsUnitsHere,
   RtsUnitsHereBack,
   RtsUnitsMap,
+  RtsUnitsMapBack,
   RtsBuildingsProduction,
+  RtsBuildingsProductionBack,
   RtsBuildingsIdle,
+  RtsBuildingsIdleBack,
   RtsBuildingsAll,
+  RtsBuildingsAllBack,
   RtsWorkersNext,
   RtsWorkersBack,
   RtsWorkersIdle,
+  RtsWorkersIdleBack,
   RtsWorkersAll,
   RtsWorkersAllIdle,
   RtsWorkersReport,

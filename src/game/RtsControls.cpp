@@ -784,21 +784,33 @@ bool Session::executeRtsAction(ActionId id) {
     case ActionId::RtsTargetNext: cycleTarget(1, false); return true;
     case ActionId::RtsTargetPrev: cycleTarget(-1, false); return true;
     case ActionId::RtsTargetUseful: cycleTarget(1, true); return true;
+    case ActionId::RtsTargetUsefulPrev: cycleTarget(-1, true); return true;
     case ActionId::RtsTargetExamine: examine(); return true;
 
     // ---- units
     case ActionId::RtsUnitsHere: controlOne(1, "Q", own, true, ctx_.t("WHAT_UNITS")); return true;
     case ActionId::RtsUnitsHereBack: controlOne(-1, "Q", own, true, ctx_.t("WHAT_UNITS")); return true;
     case ActionId::RtsUnitsMap: controlOne(1, "Q*", own, false, ctx_.t("WHAT_UNITS")); return true;
+    case ActionId::RtsUnitsMapBack: controlOne(-1, "Q*", own, false, ctx_.t("WHAT_UNITS")); return true;
     case ActionId::RtsBuildingsProduction: controlOne(1, "W", producer, false, ctx_.t("WHAT_BUILDINGS")); return true;
+    case ActionId::RtsBuildingsProductionBack:
+      controlOne(-1, "W", producer, false, ctx_.t("WHAT_BUILDINGS"));
+      return true;
     case ActionId::RtsBuildingsIdle:
       controlOne(1, "W!", [producer](Unit u) { return producer(u) && u->isIdle(); }, false, ctx_.t("WHAT_BUILDINGS"));
       return true;
+    case ActionId::RtsBuildingsIdleBack:
+      controlOne(-1, "W!", [producer](Unit u) { return producer(u) && u->isIdle(); }, false, ctx_.t("WHAT_BUILDINGS"));
+      return true;
     case ActionId::RtsBuildingsAll: controlOne(1, "W*", building, false, ctx_.t("WHAT_BUILDINGS")); return true;
+    case ActionId::RtsBuildingsAllBack: controlOne(-1, "W*", building, false, ctx_.t("WHAT_BUILDINGS")); return true;
     case ActionId::RtsWorkersNext: controlOne(1, "E", worker, false, ctx_.t("WHAT_WORKERS")); return true;
     case ActionId::RtsWorkersBack: controlOne(-1, "E", worker, false, ctx_.t("WHAT_WORKERS")); return true;
     case ActionId::RtsWorkersIdle:
       controlOne(1, "E!", idleWorker, false, ctx_.t("WHAT_IDLE_WORKERS"));
+      return true;
+    case ActionId::RtsWorkersIdleBack:
+      controlOne(-1, "E!", idleWorker, false, ctx_.t("WHAT_IDLE_WORKERS"));
       return true;
     case ActionId::RtsWorkersAll: controlAll(worker, false, ctx_.t("WHAT_WORKERS")); return true;
     case ActionId::RtsWorkersAllIdle:

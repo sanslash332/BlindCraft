@@ -1231,7 +1231,7 @@ static void testKeyMapFiles() {
   // Every registered action in ActionRegistry must be present in loadDefaults()
   // and en.keys, parse cleanly round-trip, and never use a reserved system key.
   const auto& registered = allActions();
-  CHECK_EQ(registered.size(), static_cast<size_t>(249));
+  CHECK_EQ(registered.size(), static_cast<size_t>(255));
   for (const ActionInfo& info : registered) {
     const auto defKeys = defaults.keysFor(info.context, info.configKey);
     const auto enKeys = en.keysFor(info.context, info.configKey);
@@ -1267,7 +1267,13 @@ static void testKeyMapFiles() {
       ++idx;
     }
   };
+  checkMulti(kContextRts, "target.useful_prev", {"Ctrl+Shift+Tab"});
+  checkMulti(kContextRts, "units.map_back", {"Ctrl+Shift+Q"});
+  checkMulti(kContextRts, "buildings.production_back", {"Shift+W"});
+  checkMulti(kContextRts, "buildings.idle_back", {"Alt+Shift+W"});
+  checkMulti(kContextRts, "buildings.all_back", {"Ctrl+Shift+W"});
   checkMulti(kContextRts, "workers.idle", {"Alt+E", "Apostrophe"});
+  checkMulti(kContextRts, "workers.idle_back", {"Alt+Shift+E", "Shift+Apostrophe"});
   checkMulti(kContextRts, "workers.all", {"Ctrl+E", "Ctrl+D"});
   checkMulti(kContextRts, "workers.all_idle", {"Ctrl+Alt+E", "Ctrl+Alt+D", "Ctrl+Apostrophe"});
   checkMulti(kContextRts, "info.repeat", {"F2", "F6"});
@@ -1296,7 +1302,7 @@ static void testActionRegistry() {
   namespace fs = std::filesystem;
 
   const auto& actions = allActions();
-  CHECK_EQ(actions.size(), static_cast<size_t>(249));
+  CHECK_EQ(actions.size(), static_cast<size_t>(255));
 
   // Verify exact counts per fixed context and case-insensitive context lookup.
   const auto rtsActions = actionsInContext(kContextRts);
@@ -1305,7 +1311,7 @@ static void testActionRegistry() {
   const auto navActions = actionsInContext(kContextClassicNavigate);
   const auto selectActions = actionsInContext(kContextClassicSelect);
 
-  CHECK_EQ(rtsActions.size(), static_cast<size_t>(144));
+  CHECK_EQ(rtsActions.size(), static_cast<size_t>(150));
   CHECK_EQ(quickActions.size(), static_cast<size_t>(4));
   CHECK_EQ(classicActions.size(), static_cast<size_t>(77));
   CHECK_EQ(navActions.size(), static_cast<size_t>(18));
@@ -1435,6 +1441,7 @@ static void testActionRegistry() {
       "KB_PAGE_NAVIGATE", "KB_PAGE_SELECT", "KB_CHANGE_KEY",       "KB_ADD_KEY",  "KB_CLEAR_KEYS",
       "KB_PRESS_ADD",     "KB_CLEARED",     "KB_ADDED",            "KB_SET_DISPLACED",
       "KB_S_ALL_BOTH",    "KB_REPEAT_ORDER_QUEUE", "KB_READ_FAILED", "QUICK_AMBIGUOUS",
+      "KB_TARGET_USEFUL_PREV", "KB_Q_MAP_BACK", "KB_W_BACK", "KB_W_IDLE_BACK", "KB_W_ALL_BACK", "KB_E_IDLE_BACK",
   };
   for (const char* key : kNewKbKeys) CHECK(en.has(key));
 

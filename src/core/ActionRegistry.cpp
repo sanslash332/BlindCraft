@@ -75,22 +75,28 @@ std::vector<ActionInfo> buildAllActions() {
   add(A::RtsMarker5Go, "marker5.go", kContextRts, G::Map, "KB_MARKER_GO", "5", false, true, true, true);
   add(A::RtsMarker5Set, "marker5.set", kContextRts, G::Map, "KB_MARKER_SET", "5", false, true, false, true);
 
-  // ---- Targets (4 actions) ----
+  // ---- Targets (5 actions) ----
   add(A::RtsTargetNext, "target.next", kContextRts, G::Targets, "KB_TARGET_NEXT", "", false, true, true, true);
   add(A::RtsTargetPrev, "target.prev", kContextRts, G::Targets, "KB_TARGET_PREV", "", false, true, true, true);
   add(A::RtsTargetUseful, "target.useful", kContextRts, G::Targets, "KB_TARGET_USEFUL", "", false, true, true, true);
+  add(A::RtsTargetUsefulPrev, "target.useful_prev", kContextRts, G::Targets, "KB_TARGET_USEFUL_PREV", "", false, true, true, true);
   add(A::RtsTargetExamine, "target.examine", kContextRts, G::Targets, "KB_EXAMINE", "", false, true, false, true);
 
-  // ---- Units (75 actions) ----
+  // ---- Units (80 actions) ----
   add(A::RtsUnitsHere, "units.here", kContextRts, G::Units, "KB_Q", "", false, true, false, true);
   add(A::RtsUnitsHereBack, "units.here_back", kContextRts, G::Units, "KB_Q_BACK", "", false, true, false, true);
   add(A::RtsUnitsMap, "units.map", kContextRts, G::Units, "KB_Q_MAP", "", false, true, false, true);
+  add(A::RtsUnitsMapBack, "units.map_back", kContextRts, G::Units, "KB_Q_MAP_BACK", "", false, true, false, true);
   add(A::RtsBuildingsProduction, "buildings.production", kContextRts, G::Units, "KB_W", "", false, true, false, true);
+  add(A::RtsBuildingsProductionBack, "buildings.production_back", kContextRts, G::Units, "KB_W_BACK", "", false, true, false, true);
   add(A::RtsBuildingsIdle, "buildings.idle", kContextRts, G::Units, "KB_W_IDLE", "", false, true, false, true);
+  add(A::RtsBuildingsIdleBack, "buildings.idle_back", kContextRts, G::Units, "KB_W_IDLE_BACK", "", false, true, false, true);
   add(A::RtsBuildingsAll, "buildings.all", kContextRts, G::Units, "KB_W_ALL", "", false, true, false, true);
+  add(A::RtsBuildingsAllBack, "buildings.all_back", kContextRts, G::Units, "KB_W_ALL_BACK", "", false, true, false, true);
   add(A::RtsWorkersNext, "workers.next", kContextRts, G::Units, "KB_E", "", false, true, false, true);
   add(A::RtsWorkersBack, "workers.back", kContextRts, G::Units, "KB_E_BACK", "", false, true, false, true);
   add(A::RtsWorkersIdle, "workers.idle", kContextRts, G::Units, "KB_E_IDLE", "", false, true, false, true);
+  add(A::RtsWorkersIdleBack, "workers.idle_back", kContextRts, G::Units, "KB_E_IDLE_BACK", "", false, true, false, true);
   add(A::RtsWorkersAll, "workers.all", kContextRts, G::Units, "KB_E_ALL", "", false, true, false, true);
   add(A::RtsWorkersAllIdle, "workers.all_idle", kContextRts, G::Units, "KB_E_ALL_IDLE", "", false, true, false, true);
   add(A::RtsWorkersReport, "workers.report", kContextRts, G::Units, "KB_E_REPORT", "", false, true, false, true);
