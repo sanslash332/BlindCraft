@@ -59,7 +59,7 @@ struct Context {
   bool loadLanguage(const std::string& code);
   // Codes of the .lang files in langDir, sorted.
   std::vector<std::string> availableLanguages() const;
-  void saveConfig() { config.save(configPath); }
+  bool saveConfig() { return config.save(configPath); }
 };
 
 } // namespace bc

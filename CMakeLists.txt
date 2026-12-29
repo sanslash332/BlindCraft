@@ -21,6 +21,7 @@ set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 option(BLINDCRAFT_TESTS_ONLY "Build only the portable core and its tests" OFF)
 
 add_library(blindcraft_core STATIC
+  src/core/ActionRegistry.cpp
   src/core/ChkInfo.cpp
   src/core/Crc32.cpp
   src/core/Journal.cpp
@@ -57,6 +58,13 @@ target_compile_definitions(test_core PRIVATE BLINDCRAFT_TEST_DATA="${CMAKE_SOURC
                                             BLINDCRAFT_LANG_DIR="${CMAKE_SOURCE_DIR}/lang"
                                             BLINDCRAFT_KEYMAPS_DIR="${CMAKE_SOURCE_DIR}/keymaps")
 add_test(NAME core COMMAND test_core)
+
+if(WIN32 AND NOT BLINDCRAFT_TESTS_ONLY)
+  add_executable(test_keyboard_hook tests/test_keyboard_hook.cpp src/platform/KeyboardHook.cpp)
+  target_link_libraries(test_keyboard_hook PRIVATE blindcraft_core user32)
+  target_compile_definitions(test_keyboard_hook PRIVATE UNICODE _UNICODE _WIN32_WINNT=0x0601)
+  add_test(NAME keyboard_hook COMMAND test_keyboard_hook)
+endif()
 
 if(BLINDCRAFT_TESTS_ONLY)
   return()

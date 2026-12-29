@@ -9,8 +9,8 @@ saved (`controls = soundrts` or `classic` in `blindcraft.ini`).
 During a match BlindCraft takes the keyboard: StarCraft doesn't see these
 keys. These still reach StarCraft and Windows:
 
-- Alt combinations, apart from the few Sound RTS uses (Alt+R, G, E, D, S, W,
-  Page Up and Page Down)
+- Alt combinations, apart from the ones assigned in your active control
+  scheme (Alt+Tab and Alt+F4 always go to Windows)
 - Print Screen
 
 | Key | What it does |
@@ -172,7 +172,7 @@ it's doing and, when it's not on your square, which square it's on.
 | R T Y U I O P | One soldier of a kind, one by one (table below) |
 | Ctrl+R ... Ctrl+P | All soldiers of that kind, anywhere |
 | Ctrl+Shift+R ... Ctrl+Shift+P | One unit type of that kind at a time, anywhere: Ctrl+Shift+I gives all your Wraiths, again all your Valkyries, again the whole kind |
-| D / Alt+D | All workers / idle workers on the square |
+| D / Alt+D | All workers / idle workers on the square (Ctrl: anywhere) |
 | F G H J K L ; | All soldiers of that kind on the square (Ctrl: anywhere) |
 | Shift+F ... Shift+; | One unit type of that kind at a time, on the square |
 | S / Ctrl+S | All soldiers on the square / anywhere |
@@ -424,20 +424,32 @@ letter queues them); ones that need a target, like Move or a building,
 become your current order, so Enter gives it. Any key closes the layer, hit
 or miss; Escape cancels and F1 lists the layer's keys. A letter can mean
 different orders for different races (B: Barracks, Gateway or Spawning
-Pool); it picks the one your units can do. Let go of Alt before the letter.
+Pool); it picks the one your units can do. If several distinct orders are
+available, no order is issued: use the orders menu or assign different
+shortcuts. Let go of Alt before the letter. The Sound RTS Pause shortcut
+closes the layer and toggles pause once per press.
 
 ### Changing keys
 
-Every Sound RTS key and every quick-layer key can be changed, in the game
-menu (F10), Settings, Key bindings, or in a file, and both are the same
-keys. The menu's pages list each action with its key: choose one, then
-press the new key. For the Sound RTS keys and the layer keys (Alt+A and so
-on), whatever the new key did moves to the old key, so nothing is lost;
-inside a layer one letter may stand for several orders, one per race, so
-nothing moves there. Changed keys say what they usually are, and the Reset
-page puts everything back. F10, F11, F7, Escape, Ctrl+Shift+F1 and
-Ctrl+Shift+F2 stay where they are, and Alt combinations other than the ones
-BlindCraft uses go to StarCraft.
+Every Sound RTS key, quick-layer key and Classic BlindCraft key can be
+changed, in the game menu (F10), Settings, Key bindings (in either control
+scheme), or in a file, and both are the same keys. The menu lists one row
+per action with all of its current shortcuts. Choosing an action that has
+shortcuts opens a submenu where you can change an existing shortcut, add an
+additional shortcut without replacing the others, or clear all shortcuts for
+that action (saved as `none` so it stays unbound on reload); choosing an
+action with no shortcuts asks for a new key directly. In Sound RTS (`[rts]`
+and `[quick.triggers]`) and Classic (`[classic]` with `[classic.navigate]`
+and `[classic.select]`, without navigation and selection interfering with
+each other), the editor moves a displaced shortcut to the old key only if
+that does not create another conflict. Otherwise it removes the shortcut and
+announces the affected action. Inside a quick layer one letter may stand
+for several orders, one per race, so nothing moves there. Changed keys say
+what they usually are, and the Reset page puts everything back. F10, F11,
+F7, Escape, PrintScreen, Alt+Tab, Alt+F4, Ctrl+Shift+F1 and Ctrl+Shift+F2
+stay where they are; Alt shortcuts apply only in the active control context.
+They do not activate BlindCraft controls in native StarCraft dialogs. Unused
+Alt combinations go to StarCraft or Windows.
 
 **Keys are per language.** The menu shows and changes the keys of the
 language you're playing in, and they're saved in `keys\<language>.ini` next
@@ -445,7 +457,8 @@ to BlindCraft.exe (`keys\en.ini` for English, `keys\es_ES.ini` for Spanish),
 so changing keys in English leaves the Spanish ones alone. Each starts from
 the standard keys in `keymaps\en.keys` and `keymaps\<language>.keys`, which
 list every action name: `[rts]` for the Sound RTS controls (for example
-`units.here = Q`), `[quick.triggers]` for the layer keys, and
+`units.here = Q`), `[classic]`, `[classic.navigate]` and `[classic.select]`
+for the Classic controls, `[quick.triggers]` for the layer keys, and
 `[quick.actions]`, `[quick.produce]`, `[quick.build]`,
 `[quick.build_advanced]` for the keys inside each layer. Your file only
 holds what you changed, like:
@@ -454,15 +467,19 @@ holds what you changed, like:
 [rts]
 units.here = Ctrl+Q
 units.map = Q
+units.square_both = Shift+S, Alt+S
 
 [quick.produce]
 train.Terran_Marine = none
 ```
 
-`none` leaves an action without a key. Edit the file with BlindCraft
-closed; the menu rewrites it when you change a key there. Keys changed
-before alpha.46 (`rts_keys` in `blindcraft.ini`) move into the file of the
-language you were using. This list and F1 always give the standard keys.
+Separate alternative shortcuts with commas (`Comma` is the name of the comma
+key). A line replaces the full list for that action; `none` clears it. Edit
+the file with BlindCraft closed; the menu rewrites it when you change a
+binding. If it cannot read the file (including files over 512 KiB), it
+announces the problem, uses the presets and leaves the file untouched.
+Legacy `rts_keys` mappings are migrated only when all can be preserved
+without overriding personal settings; otherwise the legacy value remains.
 
 # Classic BlindCraft controls
 

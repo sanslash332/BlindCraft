@@ -12,6 +12,7 @@
 #include <set>
 
 #include "../core/Direction.h"
+#include "../core/KeyCombo.h"
 #include "../core/Sonify.h"
 #include "../platform/Win.h"
 #include "Session.h"
@@ -604,26 +605,80 @@ void Session::followGroup() {
 
 // --------------------------------------------------------------------- keys
 
+// Resolves a Sound RTS key press directly through KeyMap and ActionRegistry
+// (cascading [quick.triggers] -> [rts]) without any legacy remap table or
+// hardcoded game-key scans. Replay restrictions and follow-mode cancellation
+// are enforced declaratively from ActionInfo metadata.
+// Only Escape is handled directly here because it is a reserved system key
+// that is never rebound via KeyMap.
 bool Session::rtsKey(const KeyEvent& k) {
-  Player me = Broodwar->self();
-  const int vk = k.vk;
-  const bool ctrl = k.ctrl, shift = k.shift, alt = k.alt;
+  if (k.vk == vkey::Escape) {
+    if (target_) clearTarget();
+    else if (zoom_) toggleZoom();
+    else if (chosenBuilding() != UnitTypes::None) {
+      orderKey_.clear();
+      ctx_.say("BUILD_ORDER_CLEARED");
+    } else {
+      ctx_.speech.stop();
+    }
+    return true;
+  }
 
-  // Moving the view yourself, or choosing an order, stops following (Space).
-  const bool movesView = vk == VK_LEFT || vk == VK_RIGHT || vk == VK_UP || vk == VK_DOWN || vk == VK_PRIOR ||
-                         vk == VK_NEXT || vk == VK_TAB || vk == VK_F8 || vk == 'B' || vk == VK_OEM_3 ||
-                         (vk == 'A' && !alt) || (vk == VK_HOME && ctrl) || (vk == 'M' && shift && !ctrl) ||
-                         (vk >= '2' && vk <= '5' && !ctrl);
-  if (movesView && follow_) {
+  const ActionInfo* info = resolveAction(k, {kContextQuickTriggers, kContextRts});
+  if (!info) return false;
+
+  if ((!Broodwar->self() || Broodwar->isReplay()) && !info->allowedInReplay) {
+    ctx_.audio.error();
+    ctx_.say("NOT_IN_REPLAY");
+    return true;
+  }
+
+  if (info->breaksFollow && follow_) {
     follow_ = false;
     ctx_.say("FOLLOW_OFF");
   }
 
-  // ---- markers: 2 to 5 go, Ctrl+2 to 5 set (like Ctrl+Home for your base)
-  if (vk >= '2' && vk <= '5' && !alt && !shift) {
-    auto& m = markers_[static_cast<size_t>(vk - '2')];
-    const std::string n(1, static_cast<char>(vk));
-    if (ctrl) {
+  switch (info->id) {
+    case ActionId::QuickLayerActions:
+      if (!k.repeat) enterQuickLayer(QuickLayer::Actions);
+      return true;
+    case ActionId::QuickLayerProduce:
+      if (!k.repeat) enterQuickLayer(QuickLayer::Produce);
+      return true;
+    case ActionId::QuickLayerBuild:
+      if (!k.repeat) enterQuickLayer(QuickLayer::Build);
+      return true;
+    case ActionId::QuickLayerBuildAdvanced:
+      if (!k.repeat) enterQuickLayer(QuickLayer::BuildAdvanced);
+      return true;
+    default:
+      break;
+  }
+
+  if (executeCommonAction(info->id, k.repeat)) return true;
+  return executeRtsAction(info->id);
+}
+
+// Dispatches every Sound RTS-specific ActionId (map navigation, markers,
+// targets, unit/building/worker/soldier selection, groups, orders, building
+// layer, rally, and Sound RTS info queries). Shared settings and speech
+// history actions are handled earlier by executeCommonAction().
+bool Session::executeRtsAction(ActionId id) {
+  Player me = Broodwar->self();
+
+  auto moveMap = [&](int dx, int dy, int step) {
+    if (zoom_) {
+      target_ = nullptr;
+      moveCursor(dx, dy, step);
+    } else {
+      moveSquare(dx, dy, step);
+    }
+  };
+
+  auto handleMarker = [&](int index, bool set) {
+    auto& m = markers_[static_cast<size_t>(index)];
+    const std::string n = std::to_string(index + 2);
+    if (set) {
       m = zoom_ ? cursor_ : squareCentre(squareX_, squareY_);
       ctx_.audio.commandOk();
       ctx_.say("MARKER_SET", {n, squareName(m.x / squareSize(), m.y / squareSize())});
@@ -636,120 +691,19 @@ bool Session::rtsKey(const KeyEvent& k) {
     } else {
       setSquare(m.x / squareSize(), m.y / squareSize(), true);
     }
-    return true;
-  }
+  };
 
-  // ---- map
-  if (vk == VK_LEFT || vk == VK_RIGHT || vk == VK_UP || vk == VK_DOWN) {
-    const int dx = vk == VK_LEFT ? -1 : vk == VK_RIGHT ? 1 : 0;
-    const int dy = vk == VK_UP ? -1 : vk == VK_DOWN ? 1 : 0;  // north is up
-    if (zoom_) {
-      target_ = nullptr;
-      moveCursor(dx, dy, shift ? 5 : 1);
-    } else {
-      moveSquare(dx, dy, shift ? 5 : 1);
-    }
-    return true;
-  }
-  if (vk == VK_PRIOR || vk == VK_NEXT) {
-    const int dir = vk == VK_NEXT ? 1 : -1;
-    cycleSquares(dir, ctrl ? 1 : shift ? 2 : alt ? 3 : 0);
-    return true;
-  }
-  if (vk == VK_F8) {
-    toggleZoom();
-    return true;
-  }
-
-  // ---- information
-  if (vk == VK_OEM_2) {  // slash: SoundRTS uses Ctrl alone, which screen readers use to stop speech
-    examine();
-    return true;
-  }
-  if (!ctrl && !alt) {
-    switch (vk) {
-      case 'Z': if (me) ctx_.say("MINERALS_COUNT", {arg(me->minerals())}); return true;
-      case 'X': if (me) ctx_.say("GAS_COUNT", {arg(me->gas())}); return true;
-      case 'C':
-        if (me) {
-          // Each race has its own supply; say all that you have.
-          std::string text;
-          for (Race r : {me->getRace(), Races::Protoss, Races::Terran, Races::Zerg}) {
-            if (me->supplyTotal(r) == 0 && me->supplyUsed(r) == 0) continue;
-            if (text.find(d_.name(r)) != std::string::npos) continue;
-            const std::string one = ctx_.t("SUPPLY_COUNT", {arg((me->supplyUsed(r) + 1) / 2), arg(me->supplyTotal(r) / 2)});
-            text += (text.empty() ? "" : ". ") + d_.name(r) + " " + one;
-          }
-          if (text.find(". ") == std::string::npos)  // only one race: as before
-            text = ctx_.t("SUPPLY_COUNT", {arg((me->supplyUsed() + 1) / 2), arg(me->supplyTotal() / 2)});
-          ctx_.sayText(text);
-        }
-        return true;
-      case 'V': sayHealth(); return true;
-      case VK_SPACE:
-        // Like SoundRTS: say who you command, go to them, and follow them.
-        // It answers like a click on it in StarCraft (press it again and
-        // again to annoy it).
-        pruneSelection();
-        if (!selection_.empty()) voiceWhat(selection_.front());
-        speakSelection();
-        if (!selection_.empty()) {
-          follow_ = true;
-          lastFollowMs_ = 0;
-          followGroup();
-        }
-        return true;
-      default: break;
-    }
-  }
-
-  // ---- targets
-  if (vk == VK_TAB) {
-    cycleTarget(shift ? -1 : 1, ctrl);
-    return true;
-  }
-
-  // ---- orders
-  if (vk == 'A' && !alt) {
-    cycleOrder(shift ? -1 : 1);
-    return true;
-  }
-  if (vk == VK_RETURN) {
-    runOrder(shift, false);
-    return true;
-  }
-  if (vk == VK_BACK) {
-    queueNext_ = shift;
-    command('G', shift);
-    queueNext_ = false;
-    return true;
-  }
-  if (alt && vk == 'R') {
-    if (lastRunOrder_.empty()) {
-      ctx_.say("NO_PREVIOUS_ORDER");
-    } else {
-      orderKey_ = lastRunOrder_;
-      ctx_.sayText(orderKey_);
-    }
-    return true;
-  }
-  if (alt && vk == 'G') {
-    runOrder(shift, true);
-    return true;
-  }
-
-  // ---- who you command
   auto own = [me](Unit u) { return u->getPlayer() == me; };
   auto building = [own](Unit u) { return own(u) && u->getType().isBuilding(); };
-  // Buildings you give orders to: anything that trains, morphs, researches,
-  // upgrades, builds an add-on (all of which show up as "what builds" some
-  // type) or has an ability, like the Comsat Station's Scanner Sweep.
-  static const std::set<int> makers = [] {
-    std::set<int> m;
-    for (UnitType t : UnitTypes::allUnitTypes()) m.insert(t.whatBuilds().first.getID());
-    return m;
-  }();
   auto producer = [building](Unit u) {
+    // Buildings you give orders to: anything that trains, morphs, researches,
+    // upgrades, builds an add-on (all of which show up as "what builds" some
+    // type) or has an ability, like the Comsat Station's Scanner Sweep.
+    static const std::set<int> makers = [] {
+      std::set<int> m;
+      for (UnitType t : UnitTypes::allUnitTypes()) m.insert(t.whatBuilds().first.getID());
+      return m;
+    }();
     const UnitType t = u->getType();
     return building(u) && (t.canProduce() || makers.count(t.getID()) || !t.researchesWhat().empty() ||
                            !t.upgradesWhat().empty() || !t.abilities().empty());
@@ -757,166 +711,59 @@ bool Session::rtsKey(const KeyEvent& k) {
   auto worker = [own](Unit u) { return own(u) && u->getType().isWorker() && u->isCompleted(); };
   auto idleWorker = [worker](Unit u) { return worker(u) && u->isIdle(); };
   auto soldier = [this](Unit u) { return isSoldier(u); };
-  const std::string tWorkers = ctx_.t("WHAT_WORKERS"), tIdle = ctx_.t("WHAT_IDLE_WORKERS"),
-                    tSoldiers = ctx_.t("WHAT_SOLDIERS"), tBuildings = ctx_.t("WHAT_BUILDINGS"),
-                    tUnits = ctx_.t("WHAT_UNITS");
-  const int dir = shift ? -1 : 1;
 
-  if (vk == 'Q') {
-    if (ctrl) controlOne(dir, "Q*", [own](Unit u) { return own(u); }, false, tUnits);
-    else controlOne(dir, "Q", [own](Unit u) { return own(u); }, true, tUnits);
-    return true;
-  }
-  if (vk == 'W') {
-    if (alt) controlOne(dir, "W!", [producer](Unit u) { return producer(u) && u->isIdle(); }, false, tBuildings);
-    else if (ctrl) controlOne(dir, "W*", building, false, tBuildings);
-    else controlOne(dir, "W", producer, false, tBuildings);
-    return true;
-  }
-  if (vk == 'E' && ctrl && shift && !alt) {
-    workerReport();
-    return true;
-  }
-  if (vk == 'E' || vk == VK_OEM_7) {  // E, and ' for idle workers
-    const bool idle = alt || vk == VK_OEM_7;
-    if (ctrl && idle) controlAll(idleWorker, false, tIdle);
-    else if (ctrl) controlAll(worker, false, tWorkers);
-    else if (idle) controlOne(dir, "E!", idleWorker, false, tIdle);
-    else controlOne(dir, "E", worker, false, tWorkers);
-    return true;
-  }
-  if (vk == 'D') {
-    if (ctrl && alt) controlAll(idleWorker, false, tIdle);
-    else if (ctrl) controlAll(worker, false, tWorkers);
-    else if (alt) controlAll(idleWorker, true, tIdle);
-    else controlAll(worker, true, tWorkers);
-    return true;
-  }
-  if (vk == 'S') {
-    auto both = [worker, soldier](Unit u) { return worker(u) || soldier(u); };
-    if (shift || alt) controlAll(both, !ctrl, ctx_.t("WHAT_WORKERS_AND_SOLDIERS"));
-    else controlAll(soldier, !ctrl, tSoldiers);
-    return true;
-  }
-  // R T Y U I O P: one soldier of type 1..7; Ctrl: all of them.
-  // F G H J K L ;: all of type 1..7 on the square; Ctrl: on the map.
-  static const int kOne[] = {'R', 'T', 'Y', 'U', 'I', 'O', 'P'};
-  static const int kAll[] = {'F', 'G', 'H', 'J', 'K', 'L', VK_OEM_1};
-  for (int slot = 0; slot < 7; ++slot) {
-    const bool one = vk == kOne[slot], all = vk == kAll[slot];
-    if (!one && !all) continue;
-    if (alt) return false;
-    // Narrowing to one unit type of the kind: Ctrl+Shift on R..P (anywhere),
-    // Shift on F..; (this square). Each press moves to the next type, then
-    // back to the whole kind.
-    if ((one && ctrl && shift) || (all && shift && !ctrl)) {
-      cycleTypeInSlot(slot, all, std::string(one ? "type*" : "type") + char('0' + slot));
-      return true;
-    }
-    auto ofType = [soldier, slot](Unit u) { return soldier(u) && soldierSlot(u->getType()) == slot; };
-    const std::string what = ctx_.t("SLOT_" + std::to_string(slot));
-    if (one && !ctrl) controlOne(dir, std::string(1, char(vk)), ofType, false, what);
-    else controlAll(ofType, all && !ctrl, what);
-    return true;
-  }
-  if (vk == '1') {  // all units of the commanded types, on the square (Ctrl: map)
+  auto selectSameType = [&](bool local) {
     pruneSelection();
     std::set<int> types;
     for (Unit u : selection_) types.insert(u->getType().getID());
     if (types.empty()) {
       ctx_.say("NO_UNITS_SELECTED");
-      return true;
+      return;
     }
-    controlAll([own, types](Unit u) { return own(u) && types.count(u->getType().getID()); }, !ctrl, tUnits);
-    return true;
-  }
-  if (vk == '0') {
-    clearSelection();
-    return true;
-  }
-  if (vk >= '6' && vk <= '9') {
-    if (ctrl) setGroup(vk - '0');
-    else if (shift) addToGroup(vk - '0');
-    else recallGroup(vk - '0');
-    return true;
-  }
+    controlAll([own, types](Unit u) { return own(u) && types.count(u->getType().getID()); }, local,
+               ctx_.t("WHAT_UNITS"));
+  };
 
-  // ---- rally square (helper)
-  if (vk == 'M' && !alt && !(ctrl && !shift)) {
-    if (ctrl && shift) {
-      setRally(TilePositions::Invalid);
-    } else if (shift) {
-      if (!rally_.isValid()) {
-        ctx_.audio.error();
-        ctx_.say("RALLY_NONE");
-      } else {
+  auto kindOne = [&](int slot, int dir) {
+    auto ofType = [soldier, slot](Unit u) { return soldier(u) && soldierSlot(u->getType()) == slot; };
+    controlOne(dir, std::string("kind") + char('0' + slot), ofType, false, ctx_.t("SLOT_" + std::to_string(slot)));
+  };
+  auto kindAll = [&](int slot, bool local) {
+    auto ofType = [soldier, slot](Unit u) { return soldier(u) && soldierSlot(u->getType()) == slot; };
+    controlAll(ofType, local, ctx_.t("SLOT_" + std::to_string(slot)));
+  };
+  auto kindTypes = [&](int slot, bool local) {
+    cycleTypeInSlot(slot, local, std::string(local ? "type" : "type*") + char('0' + slot));
+  };
+
+  switch (id) {
+    // ---- map
+    case ActionId::RtsMapNorth: moveMap(0, -1, 1); return true;
+    case ActionId::RtsMapSouth: moveMap(0, 1, 1); return true;
+    case ActionId::RtsMapWest: moveMap(-1, 0, 1); return true;
+    case ActionId::RtsMapEast: moveMap(1, 0, 1); return true;
+    case ActionId::RtsMapNorth5: moveMap(0, -1, 5); return true;
+    case ActionId::RtsMapSouth5: moveMap(0, 1, 5); return true;
+    case ActionId::RtsMapWest5: moveMap(-1, 0, 5); return true;
+    case ActionId::RtsMapEast5: moveMap(1, 0, 5); return true;
+    case ActionId::RtsSquaresOwnNext: cycleSquares(1, 0); return true;
+    case ActionId::RtsSquaresOwnPrev: cycleSquares(-1, 0); return true;
+    case ActionId::RtsSquaresEnemyNext: cycleSquares(1, 1); return true;
+    case ActionId::RtsSquaresEnemyPrev: cycleSquares(-1, 1); return true;
+    case ActionId::RtsSquaresResourcesNext: cycleSquares(1, 2); return true;
+    case ActionId::RtsSquaresResourcesPrev: cycleSquares(-1, 2); return true;
+    case ActionId::RtsSquaresUnexploredNext: cycleSquares(1, 3); return true;
+    case ActionId::RtsSquaresUnexploredPrev: cycleSquares(-1, 3); return true;
+    case ActionId::RtsMapZoom: toggleZoom(); return true;
+    case ActionId::RtsMapBase: {
+      const TilePosition home = d_.home();
+      if (home.isValid()) {
         zoom_ = false;
-        setSquare(rally_.x / squareSize(), rally_.y / squareSize(), true);
+        setSquare(home.x / squareSize(), home.y / squareSize(), true);
       }
-    } else {
-      setRally(target_ && target_->exists() ? target_->getTilePosition() : cursor_);
-    }
-    return true;
-  }
-
-  // ---- building layer
-  if (vk == 'B' && !ctrl && !alt) {
-    findBuildSquare(shift ? -1 : 1);
-    return true;
-  }
-  if (vk == 'N' && !alt) {
-    if (ctrl) {
-      const bool on = !ctx_.config.getBool("build_layer", true);
-      ctx_.config.setBool("build_layer", on);
-      ctx_.saveConfig();
-      ctx_.say(on ? "BUILD_LAYER_ON" : "BUILD_LAYER_OFF");
-    } else {
-      speakBuildStatus();
-    }
-    return true;
-  }
-
-  // ---- everything else
-  switch (vk) {
-    case VK_ESCAPE:
-      if (target_) clearTarget();
-      else if (zoom_) toggleZoom();
-      else if (chosenBuilding() != UnitTypes::None) {
-        orderKey_.clear();
-        ctx_.say("BUILD_ORDER_CLEARED");
-      } else ctx_.speech.stop();
-      return true;
-    case VK_F1: rtsHelp(); return true;
-    case VK_F2: if (shift) ctx_.speech.previous(); else ctx_.speech.repeatLast(); return true;
-    case VK_F3: sayGameTime(); return true;
-    case VK_F4: speakProduction(); return true;
-    case VK_F5: ctx_.speech.previous(); return true;
-    case VK_F6: ctx_.speech.repeatLast(); return true;
-    case VK_F9:  // like SoundRTS's F9 (objectives): what this game is about
-      if (shift) speakEnemies();
-      else if (ctrl) speakMissionWaiting();
-      else openMapInfo();
-      return true;
-    case VK_PAUSE: togglePause(); return true;
-    case VK_HOME:
-      if (ctrl) {
-        const TilePosition home = d_.home();
-        if (home.isValid()) {
-          zoom_ = false;
-          setSquare(home.x / squareSize(), home.y / squareSize(), true);
-        }
-        return true;
-      }
-      [[fallthrough]];
-    case VK_END: case VK_ADD: case VK_SUBTRACT: {
-      const bool up = vk == VK_HOME || vk == VK_ADD;
-      ctx_.audio.setVolume(ctx_.audio.volume() + (up ? 0.1f : -0.1f));
-      ctx_.config.set("volume", std::to_string(ctx_.audio.volume()));
-      ctx_.saveConfig();
-      ctx_.say("VOLUME", {arg(static_cast<int>(ctx_.audio.volume() * 100 + 0.5f))});
       return true;
     }
-    case VK_OEM_3:  // backquote: the last alert
+    case ActionId::RtsMapAlert:
       if (lastAlert_.isValid()) {
         zoom_ = false;
         setSquare(lastAlert_.x / squareSize(), lastAlert_.y / squareSize(), true);
@@ -924,31 +771,214 @@ bool Session::rtsKey(const KeyEvent& k) {
         ctx_.say("NO_ALERT");
       }
       return true;
-    case VK_OEM_PLUS: if (ctrl) { changeSpeed(+1); return true; } return false;
-    case VK_OEM_MINUS: if (ctrl) { changeSpeed(-1); return true; } return false;
-    case VK_F12:
-      if (ctrl && shift) {
-        writeMissingTranslations();
-      } else if (ctrl) {
-        cycleLanguage();
+    case ActionId::RtsMarker2Go: handleMarker(0, false); return true;
+    case ActionId::RtsMarker2Set: handleMarker(0, true); return true;
+    case ActionId::RtsMarker3Go: handleMarker(1, false); return true;
+    case ActionId::RtsMarker3Set: handleMarker(1, true); return true;
+    case ActionId::RtsMarker4Go: handleMarker(2, false); return true;
+    case ActionId::RtsMarker4Set: handleMarker(2, true); return true;
+    case ActionId::RtsMarker5Go: handleMarker(3, false); return true;
+    case ActionId::RtsMarker5Set: handleMarker(3, true); return true;
+
+    // ---- targets
+    case ActionId::RtsTargetNext: cycleTarget(1, false); return true;
+    case ActionId::RtsTargetPrev: cycleTarget(-1, false); return true;
+    case ActionId::RtsTargetUseful: cycleTarget(1, true); return true;
+    case ActionId::RtsTargetExamine: examine(); return true;
+
+    // ---- units
+    case ActionId::RtsUnitsHere: controlOne(1, "Q", own, true, ctx_.t("WHAT_UNITS")); return true;
+    case ActionId::RtsUnitsHereBack: controlOne(-1, "Q", own, true, ctx_.t("WHAT_UNITS")); return true;
+    case ActionId::RtsUnitsMap: controlOne(1, "Q*", own, false, ctx_.t("WHAT_UNITS")); return true;
+    case ActionId::RtsBuildingsProduction: controlOne(1, "W", producer, false, ctx_.t("WHAT_BUILDINGS")); return true;
+    case ActionId::RtsBuildingsIdle:
+      controlOne(1, "W!", [producer](Unit u) { return producer(u) && u->isIdle(); }, false, ctx_.t("WHAT_BUILDINGS"));
+      return true;
+    case ActionId::RtsBuildingsAll: controlOne(1, "W*", building, false, ctx_.t("WHAT_BUILDINGS")); return true;
+    case ActionId::RtsWorkersNext: controlOne(1, "E", worker, false, ctx_.t("WHAT_WORKERS")); return true;
+    case ActionId::RtsWorkersBack: controlOne(-1, "E", worker, false, ctx_.t("WHAT_WORKERS")); return true;
+    case ActionId::RtsWorkersIdle:
+      controlOne(1, "E!", idleWorker, false, ctx_.t("WHAT_IDLE_WORKERS"));
+      return true;
+    case ActionId::RtsWorkersAll: controlAll(worker, false, ctx_.t("WHAT_WORKERS")); return true;
+    case ActionId::RtsWorkersAllIdle:
+      controlAll(idleWorker, false, ctx_.t("WHAT_IDLE_WORKERS"));
+      return true;
+    case ActionId::RtsWorkersReport: workerReport(); return true;
+    case ActionId::RtsWorkersSquare: controlAll(worker, true, ctx_.t("WHAT_WORKERS")); return true;
+    case ActionId::RtsWorkersSquareIdle: controlAll(idleWorker, true, ctx_.t("WHAT_IDLE_WORKERS")); return true;
+    case ActionId::RtsSoldiersSquare: controlAll(soldier, true, ctx_.t("WHAT_SOLDIERS")); return true;
+    case ActionId::RtsSoldiersAll: controlAll(soldier, false, ctx_.t("WHAT_SOLDIERS")); return true;
+    case ActionId::RtsUnitsSquareBoth:
+      controlAll([worker, soldier](Unit u) { return worker(u) || soldier(u); }, true,
+                 ctx_.t("WHAT_WORKERS_AND_SOLDIERS"));
+      return true;
+    case ActionId::RtsUnitsAllBoth:
+      controlAll([worker, soldier](Unit u) { return worker(u) || soldier(u); }, false,
+                 ctx_.t("WHAT_WORKERS_AND_SOLDIERS"));
+      return true;
+    case ActionId::RtsUnitsSameType: selectSameType(true); return true;
+    case ActionId::RtsUnitsSameTypeMap: selectSameType(false); return true;
+    case ActionId::RtsUnitsNobody: clearSelection(); return true;
+
+    // ---- soldier slots 1..7
+    case ActionId::RtsKind1One: kindOne(0, 1); return true;
+    case ActionId::RtsKind1Back: kindOne(0, -1); return true;
+    case ActionId::RtsKind1Map: kindAll(0, false); return true;
+    case ActionId::RtsKind1TypesMap: kindTypes(0, false); return true;
+    case ActionId::RtsKind1Square: kindAll(0, true); return true;
+    case ActionId::RtsKind1TypesSquare: kindTypes(0, true); return true;
+
+    case ActionId::RtsKind2One: kindOne(1, 1); return true;
+    case ActionId::RtsKind2Back: kindOne(1, -1); return true;
+    case ActionId::RtsKind2Map: kindAll(1, false); return true;
+    case ActionId::RtsKind2TypesMap: kindTypes(1, false); return true;
+    case ActionId::RtsKind2Square: kindAll(1, true); return true;
+    case ActionId::RtsKind2TypesSquare: kindTypes(1, true); return true;
+
+    case ActionId::RtsKind3One: kindOne(2, 1); return true;
+    case ActionId::RtsKind3Back: kindOne(2, -1); return true;
+    case ActionId::RtsKind3Map: kindAll(2, false); return true;
+    case ActionId::RtsKind3TypesMap: kindTypes(2, false); return true;
+    case ActionId::RtsKind3Square: kindAll(2, true); return true;
+    case ActionId::RtsKind3TypesSquare: kindTypes(2, true); return true;
+
+    case ActionId::RtsKind4One: kindOne(3, 1); return true;
+    case ActionId::RtsKind4Back: kindOne(3, -1); return true;
+    case ActionId::RtsKind4Map: kindAll(3, false); return true;
+    case ActionId::RtsKind4TypesMap: kindTypes(3, false); return true;
+    case ActionId::RtsKind4Square: kindAll(3, true); return true;
+    case ActionId::RtsKind4TypesSquare: kindTypes(3, true); return true;
+
+    case ActionId::RtsKind5One: kindOne(4, 1); return true;
+    case ActionId::RtsKind5Back: kindOne(4, -1); return true;
+    case ActionId::RtsKind5Map: kindAll(4, false); return true;
+    case ActionId::RtsKind5TypesMap: kindTypes(4, false); return true;
+    case ActionId::RtsKind5Square: kindAll(4, true); return true;
+    case ActionId::RtsKind5TypesSquare: kindTypes(4, true); return true;
+
+    case ActionId::RtsKind6One: kindOne(5, 1); return true;
+    case ActionId::RtsKind6Back: kindOne(5, -1); return true;
+    case ActionId::RtsKind6Map: kindAll(5, false); return true;
+    case ActionId::RtsKind6TypesMap: kindTypes(5, false); return true;
+    case ActionId::RtsKind6Square: kindAll(5, true); return true;
+    case ActionId::RtsKind6TypesSquare: kindTypes(5, true); return true;
+
+    case ActionId::RtsKind7One: kindOne(6, 1); return true;
+    case ActionId::RtsKind7Back: kindOne(6, -1); return true;
+    case ActionId::RtsKind7Map: kindAll(6, false); return true;
+    case ActionId::RtsKind7TypesMap: kindTypes(6, false); return true;
+    case ActionId::RtsKind7Square: kindAll(6, true); return true;
+    case ActionId::RtsKind7TypesSquare: kindTypes(6, true); return true;
+
+    // ---- control groups 6..9
+    case ActionId::RtsGroup6Recall: recallGroup(6); return true;
+    case ActionId::RtsGroup6Set: setGroup(6); return true;
+    case ActionId::RtsGroup6Add: addToGroup(6); return true;
+    case ActionId::RtsGroup7Recall: recallGroup(7); return true;
+    case ActionId::RtsGroup7Set: setGroup(7); return true;
+    case ActionId::RtsGroup7Add: addToGroup(7); return true;
+    case ActionId::RtsGroup8Recall: recallGroup(8); return true;
+    case ActionId::RtsGroup8Set: setGroup(8); return true;
+    case ActionId::RtsGroup8Add: addToGroup(8); return true;
+    case ActionId::RtsGroup9Recall: recallGroup(9); return true;
+    case ActionId::RtsGroup9Set: setGroup(9); return true;
+    case ActionId::RtsGroup9Add: addToGroup(9); return true;
+
+    // ---- orders & building
+    case ActionId::RtsOrderNext: cycleOrder(1); return true;
+    case ActionId::RtsOrderPrev: cycleOrder(-1); return true;
+    case ActionId::RtsOrderGo: runOrder(false, false); return true;
+    case ActionId::RtsOrderQueue: runOrder(true, false); return true;
+    case ActionId::RtsOrderDefault:
+      queueNext_ = false;
+      command('G', false);
+      return true;
+    case ActionId::RtsOrderDefaultQueue:
+      queueNext_ = true;
+      command('G', true);
+      queueNext_ = false;
+      return true;
+    case ActionId::RtsOrderRepeat: runOrder(false, true); return true;
+    case ActionId::RtsOrderRepeatQueue: runOrder(true, true); return true;
+    case ActionId::RtsOrderRechoose:
+      if (lastRunOrder_.empty()) {
+        ctx_.say("NO_PREVIOUS_ORDER");
       } else {
-        std::string label = ctx_.speech.cycle();
-        ctx_.config.set("speech", ctx_.speech.currentId());
-        ctx_.saveConfig();
-        ctx_.say("SPEECH_SWITCHED", {label});
+        orderKey_ = lastRunOrder_;
+        ctx_.sayText(orderKey_);
       }
       return true;
-    case 'M':
-      if (ctrl) {
-        const bool on = !ctx_.audio.enabled();
-        ctx_.audio.setEnabled(on);
-        ctx_.config.setBool("sounds", on);
-        ctx_.saveConfig();
-        ctx_.say(on ? "SOUNDS_ON" : "SOUNDS_OFF");
-        return true;
+    case ActionId::RtsBuildFind: findBuildSquare(1); return true;
+    case ActionId::RtsBuildFindHome: findBuildSquare(-1); return true;
+    case ActionId::RtsBuildHere: speakBuildStatus(); return true;
+    case ActionId::RtsBuildLayer: {
+      const bool on = !ctx_.config.getBool("build_layer", true);
+      ctx_.config.setBool("build_layer", on);
+      ctx_.saveConfig();
+      ctx_.say(on ? "BUILD_LAYER_ON" : "BUILD_LAYER_OFF");
+      return true;
+    }
+    case ActionId::RtsRallySet:
+      setRally(target_ && target_->exists() ? target_->getTilePosition() : cursor_);
+      return true;
+    case ActionId::RtsRallyGo:
+      if (!rally_.isValid()) {
+        ctx_.audio.error();
+        ctx_.say("RALLY_NONE");
+      } else {
+        zoom_ = false;
+        setSquare(rally_.x / squareSize(), rally_.y / squareSize(), true);
       }
+      return true;
+    case ActionId::RtsRallyClear: setRally(TilePositions::Invalid); return true;
+
+    // ---- information
+    case ActionId::RtsInfoMinerals:
+      if (me) ctx_.say("MINERALS_COUNT", {arg(me->minerals())});
+      return true;
+    case ActionId::RtsInfoGas:
+      if (me) ctx_.say("GAS_COUNT", {arg(me->gas())});
+      return true;
+    case ActionId::RtsInfoSupply:
+      if (me) {
+        // Each race has its own supply; say all that you have.
+        std::string text;
+        for (Race r : {me->getRace(), Races::Protoss, Races::Terran, Races::Zerg}) {
+          if (me->supplyTotal(r) == 0 && me->supplyUsed(r) == 0) continue;
+          if (text.find(d_.name(r)) != std::string::npos) continue;
+          const std::string one =
+              ctx_.t("SUPPLY_COUNT", {arg((me->supplyUsed(r) + 1) / 2), arg(me->supplyTotal(r) / 2)});
+          text += (text.empty() ? "" : ". ") + d_.name(r) + " " + one;
+        }
+        if (text.find(". ") == std::string::npos)  // only one race: as before
+          text = ctx_.t("SUPPLY_COUNT", {arg((me->supplyUsed() + 1) / 2), arg(me->supplyTotal() / 2)});
+        ctx_.sayText(text);
+      }
+      return true;
+    case ActionId::RtsInfoHealth: sayHealth(); return true;
+    case ActionId::RtsInfoStatusFollow:
+      // Like SoundRTS: say who you command, go to them, and follow them.
+      // It answers like a click on it in StarCraft (press it again and
+      // again to annoy it).
+      pruneSelection();
+      if (!selection_.empty()) voiceWhat(selection_.front());
+      speakSelection();
+      if (!selection_.empty()) {
+        follow_ = true;
+        lastFollowMs_ = 0;
+        followGroup();
+      }
+      return true;
+    case ActionId::RtsInfoHelp: rtsHelp(); return true;
+    case ActionId::RtsInfoTime: sayGameTime(); return true;
+    case ActionId::RtsInfoProduction: speakProduction(); return true;
+    case ActionId::RtsInfoMap: openMapInfo(); return true;
+    case ActionId::RtsInfoEnemies: speakEnemies(); return true;
+    case ActionId::RtsInfoMission: speakMissionWaiting(); return true;
+
+    default:
       return false;
-    default: return false;
   }
 }
 

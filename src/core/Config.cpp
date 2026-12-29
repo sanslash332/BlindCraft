@@ -34,8 +34,9 @@ bool Config::load(const std::string& path) {
   std::ifstream f(pathFromUtf8(path), std::ios::binary);
   if (!f) return false;
   f.seekg(0, std::ios::end);
-  std::streamsize size = f.tellg();
-  if (size < 0 || size > kMaxConfigBytes) return false;
+  const std::streamoff offset = f.tellg();
+  if (offset < 0 || offset > kMaxConfigBytes) return false;
+  const auto size = static_cast<std::streamsize>(offset);
   f.seekg(0, std::ios::beg);
   std::string data(static_cast<size_t>(size), '\0');
   if (size > 0 && !f.read(&data[0], size)) return false;
@@ -60,7 +61,12 @@ bool Config::save(const std::string& path) const {
     if (!f) return false;
     const std::string data = serialize();
     f.write(data.data(), static_cast<std::streamsize>(data.size()));
-    if (!f) return false;
+    f.close();
+    if (!f) {
+      std::error_code ec;
+      std::filesystem::remove(tmp, ec);
+      return false;
+    }
   }
   std::error_code ec;
   std::filesystem::rename(tmp, target, ec);

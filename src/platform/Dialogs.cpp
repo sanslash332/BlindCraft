@@ -21,6 +21,10 @@ constexpr size_t kScreenLineSize = 218;
 constexpr uint32_t kObjectives = 0x0058D6C4;      // string number for each of 8 players
 constexpr uint32_t kLocalPlayer = 0x00512684;
 constexpr uint32_t kMapStrings = 0x005993D4;      // the map's string table
+// StarCraft 1.16.1 "Send Message Type" global (EUDDB EPD 264056 / 0x0068C144,
+// 4-byte uint32_t): 0 while the in-game chat input box is closed, non-zero
+// (All / Allies / Individual) while the player's chat input line is open.
+constexpr uint32_t kChatMode = 0x0068C144;
 
 constexpr size_t kMaxDialogs = 64, kMaxControls = 256, kMaxText = 4096;
 
@@ -247,6 +251,12 @@ bool StarCraftMemory::screenLines(std::vector<std::string>& lines, int& next) co
         std::string(line, end ? static_cast<size_t>(static_cast<const char*>(end) - line) : kScreenLineSize)));
   }
   return true;
+}
+
+std::optional<bool> StarCraftMemory::chatOpen() const {
+  uint32_t mode = 0;
+  if (!read(kChatMode, &mode, sizeof(mode))) return std::nullopt;
+  return mode != 0;
 }
 
 } // namespace bc

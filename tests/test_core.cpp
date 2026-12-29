@@ -14,6 +14,8 @@
 #include <string>
 #include <vector>
 
+#include "core/ActionRegistry.h"
+#include "core/ChatPending.h"
 #include "core/ChkInfo.h"
 #include "core/Triggers.h"
 #include "core/CmdLine.h"
@@ -25,6 +27,7 @@
 #include "core/Journal.h"
 #include "core/KeyCombo.h"
 #include "core/KeyMap.h"
+#include "core/KeyPress.h"
 #include "core/MapOverview.h"
 #include "core/MoveSound.h"
 #include "core/Plural.h"
@@ -622,9 +625,9 @@ void testKeyCombo() {
   CHECK(bc::KeyCombo::parse("shift+ctrl+e", back));  // any order, any case
   CHECK(back == k);
   CHECK(bc::KeyCombo::parse("Page Down", back));
-  CHECK_EQ(back.vk, 0x22);
+  CHECK_EQ(back.vk, bc::vkey::PageDown);
   CHECK(bc::KeyCombo::parse("Alt+F12", back));
-  CHECK_EQ(back.vk, 0x7B);
+  CHECK_EQ(back.vk, bc::vkey::F12);
   CHECK(back.alt && !back.ctrl);
   CHECK(bc::KeyCombo::parse("Semicolon", back));
   CHECK_EQ(back.name(), std::string("Semicolon"));
@@ -646,6 +649,27 @@ void testKeyCombo() {
       }
     }
   }
+
+  // Verify centralized key classification helpers owned by KeyCombo.
+  CHECK(bc::isModifierKey(bc::vkey::Shift));
+  CHECK(bc::isModifierKey(bc::vkey::LControl));
+  CHECK(bc::isModifierKey(bc::vkey::RMenu));
+  CHECK(bc::isModifierKey(bc::vkey::LWin));
+  CHECK(bc::isModifierKey(bc::vkey::Capital));
+  CHECK(!bc::isModifierKey('A'));
+  CHECK(!bc::isModifierKey(bc::vkey::Escape));
+  CHECK(!bc::isModifierKey(bc::vkey::F1));
+
+  CHECK(bc::isOsAltReserved(bc::vkey::Tab));
+  CHECK(bc::isOsAltReserved(bc::vkey::F4));
+  CHECK(!bc::isOsAltReserved('A'));
+  CHECK(!bc::isOsAltReserved(bc::vkey::F1));
+
+  CHECK(bc::isClassicChatKey(bc::KeyCombo{bc::vkey::Return, false, true, false}));
+  CHECK(!bc::isClassicChatKey(bc::KeyCombo{bc::vkey::Return, false, false, false}));
+  CHECK(!bc::isClassicChatKey(bc::KeyCombo{bc::vkey::Return, true, true, false}));
+  CHECK(!bc::isClassicChatKey(bc::KeyCombo{bc::vkey::Return, false, true, true}));
+  CHECK(!bc::isClassicChatKey(bc::KeyCombo{'A', false, true, false}));
 }
 
 void testPlural() {
@@ -782,13 +806,11 @@ static void testKeyMap() {
   checkKey("quick.triggers", "layer.build", "Alt+B");
   checkKey("quick.triggers", "layer.build_advanced", "Alt+V");
 
-  // Alt virtual-key extraction for KeyboardHook.
-  const auto alts = km.altVksInContext("quick.triggers");
-  CHECK(alts['A']);
-  CHECK(alts['N']);
-  CHECK(alts['B']);
-  CHECK(alts['V']);
-  CHECK(!alts['Z']);
+  // Extraction for KeyboardHook keeps the exact combinations.
+  const auto alts = km.altKeyMasksInContext("quick.triggers");
+  for (char vk : std::string("ANBV"))
+    CHECK(alts[static_cast<unsigned char>(vk)] == altModifierBit(false, false));
+  CHECK(alts['Z'] == 0);
 
   // Multiple actions may share one key in a context (different races).
   KeyCombo keyB;
@@ -823,6 +845,9 @@ static void testKeyMap() {
     std::ifstream in(userKeys);
     std::string content((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
     CHECK(content.find("Key bindings menu") != std::string::npos);
+    CHECK(content.find("[classic]") != std::string::npos);
+    CHECK(content.find("[classic.navigate]") != std::string::npos);
+    CHECK(content.find("[classic.select]") != std::string::npos);
     CHECK(content.find("[quick.triggers]") != std::string::npos);
   }
   // Ensure existing user file is never overwritten.
@@ -855,6 +880,117 @@ static void testKeyMap() {
   CHECK(zealot && zealot->name() == "Z");
 
   fs::remove_all(tmpDir, ec);
+}
+
+static void testKeyAlternatives() {
+  auto combo = [](const char* name) {
+    KeyCombo key;
+    CHECK(KeyCombo::parse(name, key));
+    return key;
+  };
+  constexpr const char* id = "units.square_both";
+  const auto primary = combo("Shift+S"), alt = combo("Alt+S"), extra = combo("Ctrl+Alt+Q");
+  const auto comma = combo("Comma");
+  const std::vector<KeyCombo> standard{primary, alt};
+  const std::vector<std::string> action{id};
+  KeyMap base;
+  base.loadDefaults();
+  CHECK(base.keysFor(kContextRts, id) == standard);
+  for (const KeyCombo& key : standard) {
+    const auto names = base.actionsFor(kContextRts, key);
+    CHECK(names == action);
+    if (names == action) {
+      const auto* info = actionByConfigKey(kContextRts, names.front());
+      CHECK(info && info->id == ActionId::RtsUnitsSquareBoth);
+    }
+  }
+  CHECK(base.actionsFor(kContextRts, combo("Ctrl+Alt+S")) == std::vector<std::string>{"units.all_both"});
+  CHECK(base.actionsFor(kContextRts, combo("Ctrl+Shift+S")) == std::vector<std::string>{"units.all_both"});
+  CHECK(base.actionsFor(kContextRts, combo("Shift+Alt+S")).empty());
+  CHECK(base.altKeyMasksInContext(kContextRts)['S'] == (altModifierBit(false, false) | altModifierBit(true, false)));
+  CHECK(base.actionsFor(kContextRts, combo("Shift+Alt+G")) == std::vector<std::string>{"order.repeat_queue"});
+  CHECK(base.altKeyMasksInContext(kContextRts)['G'] == (altModifierBit(false, false) | altModifierBit(false, true)));
+  const std::pair<const char*, std::pair<const char*, const char*>> kindMapPairs[] = {
+      {"kind1.map", {"Ctrl+R", "Ctrl+F"}},       {"kind2.map", {"Ctrl+T", "Ctrl+G"}},
+      {"kind3.map", {"Ctrl+Y", "Ctrl+H"}},       {"kind4.map", {"Ctrl+U", "Ctrl+J"}},
+      {"kind5.map", {"Ctrl+I", "Ctrl+K"}},       {"kind6.map", {"Ctrl+O", "Ctrl+L"}},
+      {"kind7.map", {"Ctrl+P", "Ctrl+Semicolon"}},
+  };
+  for (const auto& entry : kindMapPairs) {
+    const std::vector<KeyCombo> expected{combo(entry.second.first), combo(entry.second.second)};
+    CHECK(base.keysFor(kContextRts, entry.first) == expected);
+  }
+
+  // Defensive deduplication, vk == 0 filtering, and unbind() cleanup via public API.
+  {
+    KeyMap defensive;
+    defensive.parse("[rts]\ntest.action = Shift+S, Shift+S, Alt+S\n");
+    CHECK(defensive.keysFor(kContextRts, "test.action") == standard);
+    defensive.replaceKey(kContextRts, "test.action", std::nullopt, KeyCombo{});
+    defensive.replaceKey(kContextRts, "test.action", std::nullopt, primary);
+    CHECK(defensive.keysFor(kContextRts, "test.action") == standard);
+    CHECK(defensive.actionsFor(kContextRts, primary) == std::vector<std::string>{"test.action"});
+    defensive.unbind(kContextRts, "test.action");
+    CHECK(defensive.keysFor(kContextRts, "test.action").empty());
+    CHECK(defensive.actionsFor(kContextRts, primary).empty());
+    CHECK(defensive.actionsFor(kContextRts, alt).empty());
+  }
+
+  // An existing personal binding to the new default alias stays the latest
+  // candidate for fixed-context dispatch.
+  KeyMap existing = base;
+  CHECK_EQ(existing.parse("[rts]\nunits.here = Alt+S\n"), size_t{1});
+  const std::vector<std::string> candidates{id, "units.here"};
+  CHECK(existing.actionsFor(kContextRts, alt) == candidates);
+
+  KeyMap mine = base;
+  CHECK_EQ(mine.parse("[rts]\nunits.square_both = Shift+S, Ctrl+Alt+Q, control+alt+q, Comma\n"), size_t{1});
+  const std::vector<KeyCombo> customized{primary, extra, comma};
+  CHECK(mine.keysFor(kContextRts, id) == customized);
+  CHECK(mine.actionsFor(kContextRts, alt).empty());
+  CHECK(mine.actionsFor(kContextRts, extra) == action);
+  CHECK(mine.actionsFor(kContextRts, combo("Alt+Q")).empty());
+  CHECK(mine.altKeyMasksInContext(kContextRts)['Q'] == altModifierBit(true, false));
+  CHECK_EQ(mine.parse("[rts]\nunits.square_both = Shift+S, bogus\nunits.square_both = Alt+S,\n"), size_t{0});
+  CHECK(mine.keysFor(kContextRts, id) == customized);
+
+  const std::string changed = mine.overridesText(base);
+  CHECK(changed.find("units.square_both = Shift+S, Ctrl+Alt+Q, Comma\n") != std::string::npos);
+  KeyMap reloaded = base;
+  CHECK_EQ(reloaded.parse(changed), size_t{1});
+  CHECK(reloaded.keysFor(kContextRts, id) == customized);
+  CHECK(reloaded.actionsFor(kContextRts, extra) == action);
+
+  // The editor swaps just the conflicting shortcut and keeps the other ones.
+  const auto letterS = combo("S");
+  reloaded.replaceKey(kContextRts, id, extra, letterS);
+  reloaded.replaceKey(kContextRts, "soldiers.square", letterS, extra);
+  const std::vector<KeyCombo> swapped{primary, letterS, comma};
+  CHECK(reloaded.keysFor(kContextRts, id) == swapped);
+  CHECK(reloaded.actionsFor(kContextRts, letterS) == action);
+  CHECK(reloaded.keyFor(kContextRts, "soldiers.square") == extra);
+
+  CHECK_EQ(reloaded.parse("[rts]\nunits.square_both = Alt+S\n"), size_t{1});
+  CHECK(reloaded.actionsFor(kContextRts, primary).empty());
+  CHECK(reloaded.actionsFor(kContextRts, alt) == action);
+  CHECK_EQ(reloaded.parse("[rts]\nunits.square_both = none\n"), size_t{1});
+  CHECK(reloaded.keysFor(kContextRts, id).empty());
+  CHECK(reloaded.actionsFor(kContextRts, alt).empty());
+  CHECK(reloaded.overridesText(base).find("units.square_both = none\n") != std::string::npos);
+
+  for (const char* context : {kContextRts, kContextClassic}) {
+    KeyMap bound;
+    for (bool ctrl : {false, true}) {
+      for (bool shift : {false, true}) {
+        bound.bind(context, "test", KeyCombo{'Q', ctrl, shift, true});
+        const auto mask = bound.altKeyMasksInContext(context)['Q'];
+        for (bool eventCtrl : {false, true})
+          for (bool eventShift : {false, true})
+            CHECK(((mask & altModifierBit(eventCtrl, eventShift)) != 0) ==
+                  (ctrl == eventCtrl && shift == eventShift));
+      }
+    }
+  }
 }
 
 #ifndef BLINDCRAFT_KEYMAPS_DIR
@@ -1031,20 +1167,292 @@ static void testKeyMapFiles() {
     for (const auto& g : groups) {
       std::set<uint32_t> seen;
       for (const char* act : g.actions) {
-        auto k = km.keyFor(g.context, act);
-        if (!k) {
+        const auto keys = km.keysFor(g.context, act);
+        if (keys.empty()) {
           std::printf("  %s [%s] %s missing key for %s\n", lang.c_str(), g.context, g.name, act);
           CHECK(false);
           continue;
         }
-        if (!seen.insert(k->code()).second) {
-          std::printf("  %s [%s] %s collision on %s for %s\n", lang.c_str(), g.context, g.name,
-                      k->name().c_str(), act);
-          CHECK(false);
+        for (const KeyCombo& k : keys) {
+          if (!seen.insert(k.code()).second) {
+            std::printf("  %s [%s] %s collision on %s for %s\n", lang.c_str(), g.context, g.name,
+                        k.name().c_str(), act);
+            CHECK(false);
+          }
         }
       }
     }
+
+    // Verify ActionRegistry completeness, zero collisions across active
+    // combined context pairs, and zero reserved system keys for every language.
+    auto checkNoCollisions = [&](const char* label, const std::vector<const char*>& contexts) {
+      std::map<uint32_t, std::string> used;
+      for (const char* ctx : contexts) {
+        for (const ActionInfo* info : actionsInContext(ctx)) {
+          const auto keys = km.keysFor(ctx, info->configKey);
+          if (keys.empty()) {
+            std::printf("  %s [%s] missing ActionRegistry key %s\n", lang.c_str(), ctx, info->configKey);
+            CHECK(false);
+            continue;
+          }
+          for (const KeyCombo& k : keys) {
+            if (isReservedSystemKey(k)) {
+              std::printf("  %s [%s] %s uses reserved system key %s\n", lang.c_str(), ctx, info->configKey,
+                          k.name().c_str());
+              CHECK(false);
+            }
+            auto it = used.find(k.code());
+            if (it != used.end()) {
+              std::printf("  %s (%s) collision on %s between %s and [%s] %s\n", lang.c_str(), label,
+                          k.name().c_str(), it->second.c_str(), ctx, info->configKey);
+              CHECK(false);
+            } else {
+              used.emplace(k.code(), std::string("[") + ctx + "] " + info->configKey);
+            }
+          }
+        }
+      }
+    };
+    checkNoCollisions("rts + quick.triggers", {kContextRts, kContextQuickTriggers});
+    checkNoCollisions("classic + classic.navigate", {kContextClassic, kContextClassicNavigate});
+    checkNoCollisions("classic + classic.select", {kContextClassic, kContextClassicSelect});
   }
+
+  // Verify exact 1-to-1 parity (both action IDs and exact KeyCombos) between
+  // KeyMap::loadDefaults() and keymaps/en.keys, and full coverage of ActionRegistry.
+  KeyMap defaults;
+  defaults.loadDefaults();
+  KeyMap en;
+  CHECK(en.loadFile((fs::path(BLINDCRAFT_KEYMAPS_DIR) / "en.keys").string()));
+  CHECK(defaults.allActionKeys() == en.allActionKeys());
+  CHECK(defaults.overridesText(en).empty());
+  CHECK(en.overridesText(defaults).empty());
+
+  // Every registered action in ActionRegistry must be present in loadDefaults()
+  // and en.keys, parse cleanly round-trip, and never use a reserved system key.
+  const auto& registered = allActions();
+  CHECK_EQ(registered.size(), static_cast<size_t>(249));
+  for (const ActionInfo& info : registered) {
+    const auto defKeys = defaults.keysFor(info.context, info.configKey);
+    const auto enKeys = en.keysFor(info.context, info.configKey);
+    CHECK(!defKeys.empty());
+    CHECK(defKeys == enKeys);
+    for (const KeyCombo& defKey : defKeys) {
+      CHECK(!isReservedSystemKey(defKey));
+      KeyCombo roundTrip;
+      CHECK(KeyCombo::parse(defKey.name(), roundTrip));
+      CHECK(roundTrip == defKey);
+    }
+  }
+
+  // Every action in the 5 fixed contexts of loadDefaults() must be registered
+  // in ActionRegistry (catches typos or orphaned keys).
+  for (const char* ctx :
+       {kContextRts, kContextQuickTriggers, kContextClassic, kContextClassicNavigate, kContextClassicSelect}) {
+    for (const std::string& act : defaults.actions(ctx)) {
+      if (!actionByConfigKey(ctx, act)) {
+        std::printf("  unregistered action in loadDefaults() [%s] %s\n", ctx, act.c_str());
+        CHECK(false);
+      }
+    }
+  }
+
+  // Verify unified multi-shortcut actions and second-row Ctrl mirrors (Story 011).
+  auto checkMulti = [&](const char* ctx, const char* act, std::initializer_list<const char*> expectedNames) {
+    const auto got = defaults.keysFor(ctx, act);
+    CHECK_EQ(got.size(), expectedNames.size());
+    size_t idx = 0;
+    for (const char* name : expectedNames) {
+      if (idx < got.size()) CHECK_EQ(got[idx].name(), std::string(name));
+      ++idx;
+    }
+  };
+  checkMulti(kContextRts, "workers.idle", {"Alt+E", "Apostrophe"});
+  checkMulti(kContextRts, "workers.all", {"Ctrl+E", "Ctrl+D"});
+  checkMulti(kContextRts, "workers.all_idle", {"Ctrl+Alt+E", "Ctrl+Alt+D", "Ctrl+Apostrophe"});
+  checkMulti(kContextRts, "info.repeat", {"F2", "F6"});
+  checkMulti(kContextRts, "info.previous", {"F5", "Shift+F2"});
+  checkMulti(kContextRts, "settings.volume_up", {"Home", "Keypad Plus"});
+  checkMulti(kContextRts, "settings.volume_down", {"End", "Keypad Minus"});
+  checkMulti(kContextRts, "kind1.map", {"Ctrl+R", "Ctrl+F"});
+  checkMulti(kContextRts, "kind2.map", {"Ctrl+T", "Ctrl+G"});
+  checkMulti(kContextRts, "kind3.map", {"Ctrl+Y", "Ctrl+H"});
+  checkMulti(kContextRts, "kind4.map", {"Ctrl+U", "Ctrl+J"});
+  checkMulti(kContextRts, "kind5.map", {"Ctrl+I", "Ctrl+K"});
+  checkMulti(kContextRts, "kind6.map", {"Ctrl+O", "Ctrl+L"});
+  checkMulti(kContextRts, "kind7.map", {"Ctrl+P", "Ctrl+Semicolon"});
+  checkMulti(kContextClassic, "classic.help", {"F1", "H"});
+  checkMulti(kContextClassic, "classic.pause", {"Pause", "Ctrl+Enter"});
+  checkMulti(kContextClassic, "classic.faster", {"Ctrl+Equals", "Ctrl+Keypad Plus"});
+  checkMulti(kContextClassic, "classic.slower", {"Ctrl+Minus", "Ctrl+Keypad Minus"});
+}
+
+// Verifies the declarative ActionRegistry catalog: exact per-context counts,
+// ActionId and (context, configKey) uniqueness, case-insensitive lookups,
+// reserved system-key rules, replay/follow metadata, and complete localization
+// coverage (including placeholder parity and the KeyBindings UI keys across
+// every shipped lang/*.lang file).
+static void testActionRegistry() {
+  namespace fs = std::filesystem;
+
+  const auto& actions = allActions();
+  CHECK_EQ(actions.size(), static_cast<size_t>(249));
+
+  // Verify exact counts per fixed context and case-insensitive context lookup.
+  const auto rtsActions = actionsInContext(kContextRts);
+  const auto quickActions = actionsInContext(kContextQuickTriggers);
+  const auto classicActions = actionsInContext(kContextClassic);
+  const auto navActions = actionsInContext(kContextClassicNavigate);
+  const auto selectActions = actionsInContext(kContextClassicSelect);
+
+  CHECK_EQ(rtsActions.size(), static_cast<size_t>(144));
+  CHECK_EQ(quickActions.size(), static_cast<size_t>(4));
+  CHECK_EQ(classicActions.size(), static_cast<size_t>(77));
+  CHECK_EQ(navActions.size(), static_cast<size_t>(18));
+  CHECK_EQ(selectActions.size(), static_cast<size_t>(6));
+  CHECK_EQ(rtsActions.size() + quickActions.size() + classicActions.size() + navActions.size() + selectActions.size(),
+           actions.size());
+
+  CHECK(actionsInContext("RTS") == rtsActions);
+  CHECK(actionsInContext("Quick.Triggers") == quickActions);
+  CHECK(actionsInContext("CLASSIC.NAVIGATE") == navActions);
+  CHECK(actionsInContext("nonexistent.context").empty());
+  CHECK(actionsInContext("").empty());
+
+  // Verify structural invariants, uniqueness, and O(1) index consistency.
+  std::set<uint16_t> seenIds;
+  std::set<std::pair<std::string, std::string>> seenConfigKeys;
+  for (const ActionInfo& info : actions) {
+    CHECK(info.id != ActionId::None);
+    CHECK(seenIds.insert(static_cast<uint16_t>(info.id)).second);
+    CHECK(info.configKey != nullptr && info.configKey[0] != '\0');
+    CHECK(info.context != nullptr && info.context[0] != '\0');
+    CHECK(info.labelLangKey != nullptr && info.labelLangKey[0] != '\0');
+    CHECK(info.labelArg != nullptr);
+    CHECK(seenConfigKeys.emplace(toLower(info.context), toLower(info.configKey)).second);
+    CHECK(actionById(info.id) == &info);
+    CHECK(actionByConfigKey(info.context, info.configKey) == &info);
+  }
+
+  // Negative and case-insensitive lookup checks.
+  CHECK(actionById(ActionId::None) == nullptr);
+  CHECK(actionById(static_cast<ActionId>(0xFFFFu)) == nullptr);
+
+  const ActionInfo* unitsHere = actionByConfigKey("RTS", "UNITS.HERE");
+  CHECK(unitsHere != nullptr && unitsHere->id == ActionId::RtsUnitsHere);
+  const ActionInfo* navNorth = actionByConfigKey("CLASSIC.NAVIGATE", "NAV.NORTH");
+  CHECK(navNorth != nullptr && navNorth->id == ActionId::ClassicNavNorth);
+  const ActionInfo* quickLayer = actionByConfigKey("Quick.Triggers", "LAYER.ACTIONS");
+  CHECK(quickLayer != nullptr && quickLayer->id == ActionId::QuickLayerActions);
+  const ActionInfo* classicToggle = actionByConfigKey("Classic", "CLASSIC.TOGGLE_MODE");
+  CHECK(classicToggle != nullptr && classicToggle->id == ActionId::ClassicToggleMode);
+  const ActionInfo* selectAdd = actionByConfigKey("CLASSIC.SELECT", "SELECT.ADD_CATEGORY");
+  CHECK(selectAdd != nullptr && selectAdd->id == ActionId::ClassicSelectAddCategory);
+
+  CHECK(actionByConfigKey(kContextRts, "does.not.exist") == nullptr);
+  CHECK(actionByConfigKey("unknown", "units.here") == nullptr);
+  CHECK(actionByConfigKey(kContextRts, "nav.north") == nullptr);
+  CHECK(actionByConfigKey("", "") == nullptr);
+
+  // Reserved system keys: verify exact contract of isReservedSystemKey().
+  auto parseKey = [](const char* text) {
+    KeyCombo combo;
+    CHECK(KeyCombo::parse(text, combo));
+    return combo;
+  };
+
+  // Single-key reservations are reserved regardless of modifier state.
+  for (const char* reserved : {"F10", "F11", "F7", "Escape", "Ctrl+F10", "Shift+Escape", "Alt+F11", "Ctrl+Shift+F7"})
+    CHECK(isReservedSystemKey(parseKey(reserved)));
+  // PrintScreen (bc::vkey::Snapshot) has no textual keyName, test directly.
+  CHECK(isReservedSystemKey(KeyCombo{bc::vkey::Snapshot, false, false, false}));
+  CHECK(isReservedSystemKey(KeyCombo{bc::vkey::Snapshot, false, false, true}));
+
+  // Alt+Tab, Alt+F4, Ctrl+Shift+F1, Ctrl+Shift+F2 (including extra modifiers).
+  for (const char* reserved : {"Alt+Tab", "Alt+F4", "Ctrl+Alt+Tab", "Alt+Shift+F4", "Ctrl+Shift+F1", "Ctrl+Shift+F2",
+                               "Ctrl+Alt+Shift+F1"})
+    CHECK(isReservedSystemKey(parseKey(reserved)));
+
+  // Normal gameplay shortcuts must never be flagged as reserved.
+  for (const char* allowed : {"Q", "Tab", "F1", "F2", "F4", "Alt+A", "Alt+N", "Alt+B", "Alt+V", "Ctrl+F1", "Shift+F1",
+                              "Alt+F1", "Shift+F2", "Ctrl+F2", "Ctrl+F4", "Ctrl+Tab", "Shift+Tab", "Ctrl+Shift+F12",
+                              "Space", "Enter"})
+    CHECK(!isReservedSystemKey(parseKey(allowed)));
+  CHECK(!isReservedSystemKey(KeyCombo{}));
+
+  // Declarative metadata spot-checks (replay safety and unit-follow interruption).
+  auto checkMeta = [](ActionId id, bool expectedReplay, bool expectedBreaksFollow) {
+    const ActionInfo* info = actionById(id);
+    CHECK(info != nullptr);
+    if (!info) return;
+    CHECK_EQ(info->allowedInReplay, expectedReplay);
+    CHECK_EQ(info->breaksFollow, expectedBreaksFollow);
+  };
+  checkMeta(ActionId::RtsOrderGo, false, false);
+  checkMeta(ActionId::QuickLayerActions, false, false);
+  checkMeta(ActionId::ClassicActionMenu, false, false);
+  checkMeta(ActionId::RtsMapNorth, true, true);
+  checkMeta(ActionId::RtsSettingsPause, true, false);
+  checkMeta(ActionId::ClassicNavNorth, true, false);
+  checkMeta(ActionId::ClassicPause, true, false);
+  checkMeta(ActionId::RtsOrderNext, false, true);
+  checkMeta(ActionId::RtsBuildFind, false, true);
+  checkMeta(ActionId::RtsInfoStatusFollow, true, false);
+
+  // Full localization integrity check against lang/en.lang: every action label
+  // key (and translated labelArg) must exist, and {0} presence must match
+  // whether labelArg is populated.
+  LangTable en;
+  CHECK(en.loadFile((fs::path(BLINDCRAFT_LANG_DIR) / "en.lang").string()));
+  for (const ActionInfo& info : actions) {
+    const std::string* label = en.find(info.labelLangKey);
+    if (!label) {
+      std::printf("  en.lang missing labelLangKey %s (for [%s] %s)\n", info.labelLangKey, info.context, info.configKey);
+      CHECK(false);
+      continue;
+    }
+    const bool hasPlaceholder = label->find("{0}") != std::string::npos;
+    const bool hasArg = info.labelArg[0] != '\0';
+    if (hasArg) {
+      if (!hasPlaceholder) {
+        std::printf("  en.lang key %s missing {0} placeholder for labelArg %s\n", info.labelLangKey, info.labelArg);
+        CHECK(false);
+      }
+      if (info.labelArgIsLangKey && !en.has(info.labelArg)) {
+        std::printf("  en.lang missing labelArg translation key %s (for [%s] %s)\n", info.labelArg, info.context,
+                    info.configKey);
+        CHECK(false);
+      }
+    } else if (hasPlaceholder) {
+      std::printf("  en.lang key %s has unexpected {0} placeholder (empty labelArg for [%s] %s)\n", info.labelLangKey,
+                  info.context, info.configKey);
+      CHECK(false);
+    }
+  }
+
+  // Verify the KeyBindings UI and new RTS action keys exist in en.lang and across all 13 lang/*.lang files.
+  const char* const kNewKbKeys[] = {
+      "KB_PAGE_NAVIGATE", "KB_PAGE_SELECT", "KB_CHANGE_KEY",       "KB_ADD_KEY",  "KB_CLEAR_KEYS",
+      "KB_PRESS_ADD",     "KB_CLEARED",     "KB_ADDED",            "KB_SET_DISPLACED",
+      "KB_S_ALL_BOTH",    "KB_REPEAT_ORDER_QUEUE", "KB_READ_FAILED", "QUICK_AMBIGUOUS",
+  };
+  for (const char* key : kNewKbKeys) CHECK(en.has(key));
+
+  int langFilesChecked = 0;
+  std::error_code ec;
+  for (const auto& entry : fs::directory_iterator(BLINDCRAFT_LANG_DIR, ec)) {
+    if (entry.path().extension() != ".lang") continue;
+    ++langFilesChecked;
+    LangTable table;
+    CHECK(table.loadFile(entry.path().string()));
+    for (const char* key : kNewKbKeys) {
+      if (!table.has(key)) {
+        std::printf("  %s missing KeyBindings UI key %s\n", entry.path().filename().string().c_str(), key);
+        CHECK(false);
+      }
+    }
+  }
+  CHECK(langFilesChecked >= 13);
 }
 
 // Informative (non-failing) balance audit for lang/*.lang files.
@@ -1093,8 +1501,10 @@ static void testLangBalance() {
 }
 
 // Informative (non-failing) balance audit for keymaps/*.keys files.
-// Verifies en.keys matches built-in defaults and reports explicit coverage vs
-// inherited keys for every other language keymap without failing the test run.
+// Verifies exact 1-to-1 parity between KeyMap::loadDefaults() and en.keys,
+// and audits non-English keymaps section-by-section so sections intentionally
+// omitted (inherited cleanly from en.keys) are reported as INFO while any
+// touched section with missing or extra keys triggers a WARN.
 static void testKeyMapBalance() {
   namespace fs = std::filesystem;
   KeyMap defaults;
@@ -1105,15 +1515,38 @@ static void testKeyMapBalance() {
   if (!en.loadFile((fs::path(BLINDCRAFT_KEYMAPS_DIR) / "en.keys").string())) return;
   const auto enKeys = en.allActionKeys();
 
-  if (enKeys != defKeys) {
-    size_t missing = 0, extra = 0;
-    for (const auto& k : defKeys)
-      if (!enKeys.count(k)) ++missing;
+  if (enKeys != defKeys || !en.overridesText(defaults).empty()) {
+    size_t missing = 0, extra = 0, diffKey = 0;
+    for (const auto& k : defKeys) {
+      if (!enKeys.count(k)) {
+        ++missing;
+      } else {
+        if (defaults.keysFor(k.first, k.second) != en.keysFor(k.first, k.second)) ++diffKey;
+      }
+    }
     for (const auto& k : enKeys)
       if (!defKeys.count(k)) ++extra;
-    std::printf("WARN [keymap balance] en.keys: %zu entries (defaults have %zu), missing %zu, extra %zu\n",
-                enKeys.size(), defKeys.size(), missing, extra);
+    std::printf("WARN [keymap balance] en.keys: %zu entries (defaults have %zu), missing %zu, extra %zu, diff %zu\n",
+                enKeys.size(), defKeys.size(), missing, extra, diffKey);
+  } else {
+    std::printf("INFO [keymap balance] en.keys: %zu entries (exact 1-to-1 match with built-in defaults)\n",
+                enKeys.size());
   }
+
+  auto groupBySection = [](const std::set<std::pair<std::string, std::string>>& pairs) {
+    std::map<std::string, std::set<std::string>> bySec;
+    for (const auto& p : pairs) bySec[p.first].insert(p.second);
+    return bySec;
+  };
+  auto joinSections = [](const std::vector<std::string>& secs) {
+    std::string out;
+    for (size_t i = 0; i < secs.size(); ++i) {
+      if (i > 0) out += ", ";
+      out += "[" + secs[i] + "]";
+    }
+    return out;
+  };
+  const auto enBySec = groupBySection(enKeys);
 
   std::vector<fs::path> files;
   std::error_code ec;
@@ -1122,29 +1555,60 @@ static void testKeyMapBalance() {
       files.push_back(entry.path());
   std::sort(files.begin(), files.end());
 
-  size_t full = 0, inheriting = 0;
+  size_t full = 0, cleanSectionOverrides = 0, inheriting = 0;
   for (const auto& path : files) {
     KeyMap km;
     if (!km.loadFile(path.string())) continue;
     const auto keys = km.allActionKeys();
     if (keys.empty()) {
       ++inheriting;
-      std::printf("INFO [keymap balance] %s: 0 explicit overrides (inherits all %zu keys from en.keys)\n",
-                  path.filename().string().c_str(), enKeys.size());
+      std::printf("INFO [keymap balance] %s: 0 explicit overrides (inherits all %zu sections / %zu keys from en.keys)\n",
+                  path.filename().string().c_str(), enBySec.size(), enKeys.size());
       continue;
     }
+
+    const auto fileBySec = groupBySection(keys);
+    std::vector<std::string> touchedSections;
+    std::vector<std::string> inheritedSections;
     std::vector<std::pair<std::string, std::string>> missing;
     std::vector<std::pair<std::string, std::string>> extra;
-    for (const auto& k : enKeys)
-      if (!keys.count(k)) missing.push_back(k);
-    for (const auto& k : keys)
-      if (!enKeys.count(k)) extra.push_back(k);
+
+    for (const auto& [sec, enActs] : enBySec) {
+      auto it = fileBySec.find(sec);
+      if (it == fileBySec.end()) {
+        inheritedSections.push_back(sec);
+        continue;
+      }
+      touchedSections.push_back(sec);
+      for (const std::string& act : enActs)
+        if (!it->second.count(act)) missing.emplace_back(sec, act);
+      for (const std::string& act : it->second)
+        if (!enActs.count(act)) extra.emplace_back(sec, act);
+    }
+    for (const auto& [sec, fileActs] : fileBySec) {
+      if (enBySec.count(sec)) continue;
+      touchedSections.push_back(sec);
+      for (const std::string& act : fileActs) extra.emplace_back(sec, act);
+    }
+
     if (missing.empty() && extra.empty()) {
-      ++full;
+      if (inheritedSections.empty()) {
+        ++full;
+        std::printf("INFO [keymap balance] %s: full parity (%zu entries across all %zu sections)\n",
+                    path.filename().string().c_str(), keys.size(), enBySec.size());
+      } else {
+        ++cleanSectionOverrides;
+        std::printf("INFO [keymap balance] %s: %zu explicit entries in %s; inherits %s from en.keys\n",
+                    path.filename().string().c_str(), keys.size(), joinSections(touchedSections).c_str(),
+                    joinSections(inheritedSections).c_str());
+      }
       continue;
     }
-    std::printf("WARN [keymap balance] %s: %zu entries (en.keys has %zu), missing %zu, extra %zu\n",
-                path.filename().string().c_str(), keys.size(), enKeys.size(), missing.size(), extra.size());
+
+    std::printf("WARN [keymap balance] %s: %zu explicit entries in %zu touched section(s), missing %zu, extra %zu "
+                "(inherits %zu untouched section(s) from en.keys)\n",
+                path.filename().string().c_str(), keys.size(), touchedSections.size(), missing.size(),
+                extra.size(), inheritedSections.size());
     for (size_t i = 0; i < missing.size() && i < 10; ++i)
       std::printf("  missing: [%s] %s\n", missing[i].first.c_str(), missing[i].second.c_str());
     if (missing.size() > 10)
@@ -1154,8 +1618,9 @@ static void testKeyMapBalance() {
     if (extra.size() > 10)
       std::printf("  ... and %zu more extra entries\n", extra.size() - 10);
   }
-  std::printf("INFO [keymap balance] checked %zu keymap files against en.keys (%zu full parity, %zu pure inheritance)\n",
-              files.size(), full, inheriting);
+  std::printf("INFO [keymap balance] checked %zu keymap files against en.keys "
+              "(%zu full parity, %zu clean section overrides, %zu pure inheritance)\n",
+              files.size(), full, cleanSectionOverrides, inheriting);
 }
 
 void testKeyOverrides() {
@@ -1252,6 +1717,178 @@ static void testTriggers() {
   CHECK(bad.string(1).empty() && bad.string(65535).empty());
 }
 
+void testKeyRegressionPolicies() {
+  using bc::KeyCombo;
+  using bc::KeyMap;
+  using bc::KeyPresses;
+  using Repeat = KeyPresses::Repeat;
+  constexpr auto m = static_cast<uint8_t>('M');
+  const KeyCombo altM{m, false, false, true}, plainM{m}, ctrlAltM{m, true, false, true};
+  KeyPresses held;
+  CHECK(held.repeat(m, altM.code(), 1, true) == Repeat::Fresh);
+  held.begin(m, true, true, altM.code(), 1);
+  CHECK(held.repeat(m, altM.code(), 1, true) == Repeat::Dispatch);
+  CHECK(held.repeat(m, plainM.code(), 1, true) == Repeat::Suppress);
+  CHECK(held.repeat(m, altM.code(), 1, true) == Repeat::Suppress);
+  CHECK(held.release(m));
+  held.begin(m, true, true, altM.code(), 1);
+  CHECK(held.repeat(m, ctrlAltM.code(), 1, true) == Repeat::Suppress);
+  CHECK(held.release(m));
+  held.begin(m, true, true, plainM.code(), 1);
+  CHECK(held.repeat(m, plainM.code(), 2, true) == Repeat::Suppress);
+  CHECK(held.release(m));
+  held.begin(m, false, false, plainM.code(), 1);
+  CHECK(held.repeat(m, altM.code(), 2, true) == Repeat::Pass);
+  CHECK(!held.release(m));
+
+  KeyMap base, mine;
+  const KeyCombo a{'A'}, b{'B'}, c{'C'};
+  base.parse("[classic]\nalpha = A\nzeta = B\n[quick.actions]\nact.stop = C\n");
+  mine = base;
+  KeyMap::ActionKeys personal;
+  mine.parse("[classic]\nzeta = A\nalpha = A\n[unbound]\nkeep = none\n", &personal);
+  CHECK(mine.actionsFor("classic", a) == (std::vector<std::string>{"zeta", "alpha"}));
+  auto reloaded = base;
+  reloaded.parse(mine.overridesText(base));
+  CHECK(reloaded.actionsFor("classic", a) == mine.actionsFor("classic", a));
+  CHECK(mine.overridesText(base, personal).find("keep = none") != std::string::npos);
+  mine.parse("[classic]\nowner = B\n");
+  const auto displaced = mine.rebind("classic", "owner", b, a);
+  CHECK(displaced.size() == 2);
+  CHECK(mine.actionsFor("classic", b) == std::vector<std::string>{"alpha"});
+  CHECK(mine.actionsFor("classic", a) == std::vector<std::string>{"owner"});
+  mine.parse("[classic.navigate]\nnav = A\n[classic.select]\nsel = A\n");
+  mine.bind("classic", "owner", c);
+  CHECK(mine.rebind("classic", "owner", c, a).size() == 2);
+  CHECK(mine.keyFor("classic.navigate", "nav") == c);
+  CHECK(mine.keyFor("classic.select", "sel") == c);
+  CHECK(mine.rebind("quick.actions", "act.hold", std::nullopt, c).empty());
+  const auto wanted = mine.actionsFor("quick.actions", c);
+  CHECK(wanted.size() == 2);
+  CHECK(bc::matchQuickOrder(wanted, {"act.hold"}).index == 0);
+  CHECK(!bc::matchQuickOrder(wanted, {"act.stop", "act.stop"}).ambiguous);
+  CHECK(bc::matchQuickOrder(wanted, {"act.stop", "act.hold"}).ambiguous);
+  CHECK(bc::matchQuickOrder(wanted, {"act.move"}).index == 1);
+
+  base.loadDefaults();
+  mine = base;
+  personal.clear();
+  mine.parse("[rts]\nunits.square_both = none\n", &personal);
+  CHECK(mine.migrateLegacyRts("Ctrl+Q=Q;Q=Ctrl+Q", base, personal));
+  CHECK(mine.keyFor("rts", "units.here") == (KeyCombo{'Q', true}));
+  CHECK(mine.keyFor("rts", "units.map") == (KeyCombo{'Q'}));
+  CHECK(!mine.keyFor("rts", "units.square_both"));
+  reloaded = base;
+  reloaded.parse(mine.overridesText(base, personal), &personal);
+  CHECK(reloaded.migrateLegacyRts("Ctrl+Q=Q;Q=Ctrl+Q", base, personal));
+  CHECK(reloaded.overridesText(mine).empty());
+  mine = base;
+  personal.clear();
+  mine.parse("[rts]\nunits.here = none\n", &personal);
+  const auto before = mine.overridesText(base, personal);
+  CHECK(!mine.migrateLegacyRts("Ctrl+Q=Q;Q=Ctrl+Q", base, personal));
+  CHECK(!mine.migrateLegacyRts("Ctrl+Q=Q;invalid", base, personal));
+  CHECK(mine.overridesText(base, personal) == before);
+}
+
+void testPersonalKeyFileSafety() {
+  namespace fs = std::filesystem;
+  using bc::KeyMap;
+  using Status = KeyMap::FileSnapshot::Status;
+  const auto dir = fs::temp_directory_path() / "blindcraft-key-file-safety";
+  fs::remove_all(dir);
+  const auto file = dir / "keys.ini";
+  const auto path = file.u8string();
+  auto loaded = KeyMap::readFile(path);
+  CHECK(loaded.status == Status::Missing);
+  CHECK(KeyMap::savePersonalFile(path, loaded, "[classic]\nfirst = A\n"));
+  CHECK(loaded.status == Status::Read);
+  CHECK(KeyMap::savePersonalFile(path, loaded, "[classic]\nfirst = B\n"));
+
+  const auto overwrite = [&](const std::string& text) {
+    std::ofstream f(file, std::ios::binary | std::ios::trunc);
+    f.write(text.data(), static_cast<std::streamsize>(text.size()));
+  };
+  overwrite("external edit");
+  CHECK(!KeyMap::savePersonalFile(path, loaded, "not allowed"));
+  CHECK(KeyMap::readFile(path).text == "external edit");
+  const std::string oversized(512 * 1024 + 1, 'x');
+  overwrite(oversized);
+  loaded = KeyMap::readFile(path);
+  CHECK(loaded.status == Status::Error);
+  CHECK(!KeyMap::savePersonalFile(path, loaded, "not allowed"));
+  CHECK(!KeyMap::ensureUserKeysFile(path));
+  {
+    std::ifstream f(file, std::ios::binary);
+    CHECK(std::string(std::istreambuf_iterator<char>(f), {}) == oversized);
+  }
+  // A file that was unreadable at load time is protected even if it becomes
+  // readable before the editor attempts to replace it.
+  overwrite("recovered personal file");
+  CHECK(!KeyMap::savePersonalFile(path, loaded, "not allowed"));
+  CHECK(KeyMap::readFile(path).text == "recovered personal file");
+  CHECK(KeyMap::readFile(dir.u8string()).status == Status::Error);
+  fs::remove_all(dir);
+}
+
+// Regression tests for the Sound RTS F7 pending-chat confirmation state machine
+// (focus check before Enter, StarCraft memory verification, timeout, Escape,
+// focus loss, and match exit).
+void testPendingChatOpener() {
+  using bc::PendingChatOpener;
+  using D = PendingChatOpener::Decision;
+
+  PendingChatOpener opener(1000);
+  CHECK(!opener.active());
+  CHECK(opener.poll(100, true, true, true, true) == D::None);
+
+  // Focus lost before Enter: never send Enter, never confirm open.
+  CHECK(opener.begin(1000, false, false) == D::Cancel);
+  CHECK(!opener.active());
+
+  // Unreadable StarCraft memory (std::nullopt): cannot verify chat opened.
+  CHECK(opener.begin(1000, true, std::nullopt) == D::Cancel);
+  CHECK(!opener.active());
+
+  // Chat already open in StarCraft: confirm without sending Enter (which would close it).
+  CHECK(opener.begin(1000, true, true) == D::ConfirmOpen);
+  CHECK(!opener.active());
+
+  // Normal path: Enter sent -> wait while false -> confirm when StarCraft sets 0x0068C144 != 0.
+  CHECK(opener.begin(2000, true, false) == D::SendEnter);
+  CHECK(opener.active());
+  CHECK(opener.poll(2050, true, true, true, false) == D::None);
+  CHECK(opener.active());
+  CHECK(opener.poll(2100, true, true, true, true) == D::ConfirmOpen);
+  CHECK(!opener.active());
+
+  // Timeout without confirmation: cancel without announcing CHAT_OPEN.
+  CHECK(opener.begin(3000, true, false) == D::SendEnter);
+  CHECK(opener.poll(3999, true, true, true, false) == D::None);
+  CHECK(opener.poll(4000, true, true, true, false) == D::Cancel);
+  CHECK(!opener.active());
+
+  // Focus lost after Enter while waiting: cancel immediately.
+  CHECK(opener.begin(5000, true, false) == D::SendEnter);
+  CHECK(opener.poll(5050, true, true, false, false) == D::Cancel);
+  CHECK(!opener.active());
+
+  // Match ended while waiting: cancel immediately.
+  CHECK(opener.begin(6000, true, false) == D::SendEnter);
+  CHECK(opener.poll(6050, false, true, true, false) == D::Cancel);
+  CHECK(!opener.active());
+
+  // Hook cancelled pending (e.g. player pressed Escape): abort cleanly.
+  CHECK(opener.begin(7000, true, false) == D::SendEnter);
+  CHECK(opener.poll(7050, true, false, true, true) == D::Cancel);
+  CHECK(!opener.active());
+
+  // Memory becomes unreadable mid-wait: cancel rather than assuming open.
+  CHECK(opener.begin(8000, true, false) == D::SendEnter);
+  CHECK(opener.poll(8050, true, true, true, std::nullopt) == D::Cancel);
+  CHECK(!opener.active());
+}
+
 int main() {
   testText();
   testLang();
@@ -1273,12 +1910,17 @@ int main() {
   testMainExits();
   testKeyCombo();
   testKeyMap();
+  testKeyAlternatives();
   testKeyMapFiles();
+  testActionRegistry();
   testPlural();
   testLangFiles();
   testJournal();
   testMoveSound();
   testKeyOverrides();
+  testKeyRegressionPolicies();
+  testPersonalKeyFileSafety();
+  testPendingChatOpener();
   testLangBalance();
   testKeyMapBalance();
   std::printf("%d checks, %d failures\n", g_checks, g_failures);

@@ -11,6 +11,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -97,6 +98,10 @@ class StarCraftMemory {
   // as they stand on the screen now; `next` is the line StarCraft writes next.
   static constexpr int kScreenLines = 11;
   bool screenLines(std::vector<std::string>& lines, int& next) const;
+  // Returns true if StarCraft 1.16.1's in-game chat input box is currently
+  // open (Send Message Type at 0x0068C144 != 0), false if closed, or
+  // std::nullopt if StarCraft memory cannot be read.
+  std::optional<bool> chatOpen() const;
 
   bool read(uint32_t address, void* out, size_t size) const;
   std::string readText(uint32_t address, size_t limit) const;

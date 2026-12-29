@@ -15,7 +15,6 @@
 //   - Immediate orders (train, upgrade, research, stop, hold, siege, etc.) run
 //     at once AND focus `orderKey_` so pressing Enter next queues another one.
 #include <algorithm>
-#include <array>
 #include <string>
 #include <vector>
 
@@ -57,27 +56,19 @@ std::string shortOrderLabel(const std::string& label) { return label.substr(0, l
 
 }  // namespace
 
-bool Session::tryTriggerQuickLayer(const KeyEvent& k) {
-  if (k.repeat) return false;
-  const auto triggers = keys_.actionsFor("quick.triggers", comboFromEvent(k));
-  QuickLayer layer = QuickLayer::None;
-  for (const std::string& id : triggers) {
-    layer = quickLayerFromTriggerId(id);
-    if (layer != QuickLayer::None) break;
-  }
-  if (layer == QuickLayer::None) return false;
-
-  if (!Broodwar->self() || Broodwar->isReplay()) {
-    ctx_.audio.error();
-    ctx_.say("NOT_IN_REPLAY");
-    return true;
-  }
+// Activates one of the four quick-command sublayers (Actions, Produce, Build,
+// or Advanced Build) after Session::rtsKey() has resolved its [quick.triggers]
+// ActionId and verified replay eligibility. Checks that the currently
+// commanded units have at least one bound order in `layer` so the player is
+// never placed into an empty sublayer.
+void Session::enterQuickLayer(QuickLayer layer) {
+  if (layer == QuickLayer::None) return;
 
   auto orders = currentOrders();
   if (orders.empty()) {
     ctx_.audio.error();
     ctx_.say(selection_.empty() ? "NO_UNITS_SELECTED" : "NO_ORDERS");
-    return true;
+    return;
   }
 
   const char* ctxName = quickLayerContext(layer);
@@ -88,13 +79,18 @@ bool Session::tryTriggerQuickLayer(const KeyEvent& k) {
   if (!hasAny) {
     ctx_.audio.error();
     ctx_.say("QUICK_NO_ORDERS", {ctx_.t(layerLangKey(layer))});
-    return true;
+    return;
   }
 
-  quickLayer_ = layer;
+  setQuickLayer(layer);
   ctx_.audio.modeChange();
   ctx_.say(layerLangKey(layer));
-  return true;
+}
+
+void Session::setQuickLayer(QuickLayer layer) {
+  if (quickLayer_ == layer) return;
+  quickLayer_ = layer;
+  syncHookAltKeys();
 }
 
 bool Session::handleQuickKey(const KeyEvent& k) {
@@ -106,15 +102,15 @@ bool Session::handleQuickKey(const KeyEvent& k) {
   // Always close the layer on the next key press ("hit or miss") so the player
   // can never be trapped inside a quick-command mode.
   const QuickLayer active = quickLayer_;
-  quickLayer_ = QuickLayer::None;
+  setQuickLayer(QuickLayer::None);
 
-  if (k.vk == VK_ESCAPE) {
+  if (k.vk == vkey::Escape) {
     ctx_.audio.deselect();
     ctx_.say("QUICK_CANCELLED");
     return true;
   }
 
-  if (k.vk == VK_F1 && !k.ctrl && !k.alt && !k.shift) {
+  if (k.vk == vkey::F1 && !k.ctrl && !k.alt && !k.shift) {
     speakQuickLayerHelp(active);
     return true;
   }
@@ -128,25 +124,16 @@ bool Session::handleQuickKey(const KeyEvent& k) {
     wanted = keys_.actionsFor(ctxName, plain);
   }
 
-  const MenuItem* match = nullptr;
-  std::vector<MenuItem> orders;
-  if (!wanted.empty()) {
-    orders = currentOrders();
-    for (const MenuItem& item : orders) {
-      if (item.layer != active || item.orderId.empty()) continue;
-      const std::string normId = toLower(item.orderId);
-      if (std::find(wanted.begin(), wanted.end(), normId) != wanted.end()) {
-        match = &item;
-        break;
-      }
-    }
-  }
-
-  if (!match) {
+  const auto orders = wanted.empty() ? std::vector<MenuItem>{} : currentOrders();
+  std::vector<std::string> available;
+  for (const auto& item : orders) available.push_back(item.layer == active ? toLower(item.orderId) : "");
+  const auto result = matchQuickOrder(wanted, available);
+  if (result.index == orders.size()) {
     ctx_.audio.error();
-    ctx_.say("QUICK_NO_MATCH");
+    ctx_.say(result.ambiguous ? "QUICK_AMBIGUOUS" : "QUICK_NO_MATCH");
     return true;
   }
+  const MenuItem* match = &orders[result.index];
 
   if (match->immediate) {
     // Focus the order in `A` and lastRunOrder_ so pressing Enter immediately
@@ -170,12 +157,12 @@ void Session::speakQuickLayerHelp(QuickLayer layer) {
   std::string list;
   for (const MenuItem& item : orders) {
     if (item.layer != layer || item.orderId.empty()) continue;
-    const auto key = keys_.keyFor(ctxName, item.orderId);
-    if (!key) continue;
-    const std::string keyText = key->name();
-    if (keyText.empty()) continue;
-    if (!list.empty()) list += ", ";
-    list += keyText + " " + shortOrderLabel(item.label);
+    for (const auto& key : keys_.keysFor(ctxName, item.orderId)) {
+      const std::string keyText = key.name();
+      if (keyText.empty()) continue;
+      if (!list.empty()) list += ", ";
+      list += keyText + " " + shortOrderLabel(item.label);
+    }
   }
   if (list.empty()) {
     ctx_.say("QUICK_NO_ORDERS", {ctx_.t(layerLangKey(layer))});

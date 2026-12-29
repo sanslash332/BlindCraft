@@ -68,11 +68,11 @@ class MenuStack {
   // Opens a menu on top. Empty pages are dropped; an empty menu says so.
   void push(Menu m);
   // Like push() but without the sound and the spoken title.
-  void pushQuiet(Menu m) { stack_.push_back(std::move(m)); }
+  void pushQuiet(Menu m);
   // Replaces the whole stack with one menu.
   void reset(Menu m);
   void pop();
-  void clear() { stack_.clear(); }
+  void clear();
   // Handles a key for the top menu. Escape on the last menu closes it and
   // calls onCloseLast (if set) instead of speaking "menu closed".
   void key(const KeyEvent& k);

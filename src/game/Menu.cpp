@@ -5,6 +5,7 @@
 
 #include <cctype>
 
+#include "../core/KeyCombo.h"
 #include "../platform/Win.h"
 #include "Context.h"
 
@@ -29,18 +30,31 @@ void MenuStack::push(Menu m) {
     return;
   }
   if (stack_.size() >= 8) stack_.erase(stack_.begin());  // never let menus pile up
-  stack_.push_back(std::move(m));
+  pushQuiet(std::move(m));
   ctx_.audio.modeChange();
   speak(true);
 }
 
 void MenuStack::reset(Menu m) {
-  stack_.clear();
+  clear();
   push(std::move(m));
 }
 
+void MenuStack::pushQuiet(Menu m) {
+  stack_.push_back(std::move(m));
+  ctx_.keys.invalidateKeyRepeats();
+}
+
+void MenuStack::clear() {
+  if (stack_.empty()) return;
+  stack_.clear();
+  ctx_.keys.invalidateKeyRepeats();
+}
+
 void MenuStack::pop() {
-  if (!stack_.empty()) stack_.pop_back();
+  if (stack_.empty()) return;
+  stack_.pop_back();
+  ctx_.keys.invalidateKeyRepeats();
 }
 
 void MenuStack::speak(bool withTitle) {
@@ -64,38 +78,40 @@ void MenuStack::speak(bool withTitle) {
 }
 
 void MenuStack::key(const KeyEvent& k) {
-  if (stack_.empty()) return;
+  if (stack_.empty() || k.alt) return;
   Menu& m = stack_.back();
   auto& items = m.pages[m.page].items;
   switch (k.vk) {
-    case VK_ESCAPE:
-      stack_.pop_back();
+    case vkey::Escape:
+      if (k.repeat) return;
+      pop();
       ctx_.audio.deselect();
       if (!stack_.empty()) speak(true);
       else if (onCloseLast) onCloseLast();
       else ctx_.say("MENU_CLOSED");
       return;
-    case VK_UP: case VK_DOWN: {
+    case vkey::Up: case vkey::Down: {
       if (items.empty()) return;
       const size_t before = m.item;
-      m.item = (m.item + (k.vk == VK_DOWN ? 1 : items.size() - 1)) % items.size();
-      if ((k.vk == VK_DOWN && m.item < before) || (k.vk == VK_UP && m.item > before))
+      m.item = (m.item + (k.vk == vkey::Down ? 1 : items.size() - 1)) % items.size();
+      if ((k.vk == vkey::Down && m.item < before) || (k.vk == vkey::Up && m.item > before))
         ctx_.audio.menuWrap();
       else
         ctx_.audio.menuMove();
       speak(false);
       return;
     }
-    case VK_HOME: m.item = 0; ctx_.audio.menuMove(); speak(false); return;
-    case VK_END: m.item = items.empty() ? 0 : items.size() - 1; ctx_.audio.menuMove(); speak(false); return;
-    case VK_LEFT: case VK_RIGHT:
+    case vkey::Home: m.item = 0; ctx_.audio.menuMove(); speak(false); return;
+    case vkey::End: m.item = items.empty() ? 0 : items.size() - 1; ctx_.audio.menuMove(); speak(false); return;
+    case vkey::Left: case vkey::Right:
       if (m.pages.size() < 2) { ctx_.audio.menuWrap(); return; }
-      m.page = (m.page + (k.vk == VK_RIGHT ? 1 : m.pages.size() - 1)) % m.pages.size();
+      m.page = (m.page + (k.vk == vkey::Right ? 1 : m.pages.size() - 1)) % m.pages.size();
       m.item = 0;
       ctx_.audio.menuMove();
       speak(true);
       return;
-    case VK_RETURN: case VK_SPACE: {
+    case vkey::Return: case vkey::Space: {
+      if (k.repeat) return;
       const MenuItem* it = m.current();
       if (!it || !it->run) {
         ctx_.audio.error();
@@ -103,11 +119,11 @@ void MenuStack::key(const KeyEvent& k) {
       }
       auto run = it->run;  // copy: running it may close or replace menus
       ctx_.note("menu", (m.title.empty() ? std::string() : m.title + " > ") + it->label);
-      if (!it->keepOpen) stack_.pop_back();
+      if (!it->keepOpen) pop();
       run();
       return;
     }
-    case VK_F1: ctx_.say("HELP_MENU"); return;
+    case vkey::F1: ctx_.say("HELP_MENU"); return;
     default: break;
   }
   // First-letter navigation.

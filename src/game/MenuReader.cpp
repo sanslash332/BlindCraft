@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cctype>
 
+#include "../core/KeyCombo.h"
 #include "../platform/Launcher.h"
 
 namespace bc {
@@ -367,20 +368,25 @@ void MenuReader::update(View v) {
 // ---- keys
 
 void MenuReader::key(const KeyEvent& k) {
-  if (k.kind != KeyEvent::Kind::Key || shown_.items.empty()) return;
+  if (k.kind != KeyEvent::Kind::Key || k.alt || shown_.items.empty()) return;
   acted_ = true;
   switch (k.vk) {
-    case VK_F1: ctx_.say(wantedKeys() == StarCraftKeys::Typing ? "SCREEN_HELP_TYPING" : "SCREEN_HELP"); return;
-    case VK_F2: speakScreen(true); return;
-    case VK_DOWN: move(1, false); return;
-    case VK_UP: move(-1, false); return;
-    case VK_TAB: move(k.shift ? -1 : 1, true); return;
-    case VK_HOME: case VK_END:
-      item_ = k.vk == VK_HOME ? 0 : shown_.items.size() - 1;
+    case vkey::F1:
+      if (!k.ctrl && !k.shift)
+        ctx_.say(wantedKeys() == StarCraftKeys::Typing ? "SCREEN_HELP_TYPING" : "SCREEN_HELP");
+      return;
+    case vkey::F2:
+      if (!k.ctrl && !k.shift) speakScreen(true);
+      return;
+    case vkey::Down: move(1, false); return;
+    case vkey::Up: move(-1, false); return;
+    case vkey::Tab: move(k.shift ? -1 : 1, true); return;
+    case vkey::Home: case vkey::End:
+      item_ = k.vk == vkey::Home ? 0 : shown_.items.size() - 1;
       ctx_.audio.menuMove();
       speakItem();
       return;
-    case VK_RETURN: case VK_SPACE:
+    case vkey::Return: case vkey::Space:
       if (!k.repeat) activate();
       return;
     default: return;

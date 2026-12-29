@@ -9,6 +9,7 @@
 
 #include "Session.h"
 
+#include "../core/KeyCombo.h"
 #include "../platform/Launcher.h"
 
 using namespace BWAPI;
@@ -53,7 +54,7 @@ void Session::openGameMenu() {
     game.items.push_back({ctx_.t("GM_SLOWER"), [this] { changeSpeed(-1); }, true});
   }
   if (!replay) {
-    game.items.push_back({ctx_.t("GM_STARCRAFT_MENU"), [] { KeyboardHook::typeKey(VK_F10); }});
+    game.items.push_back({ctx_.t("GM_STARCRAFT_MENU"), [] { KeyboardHook::typeKey(vkey::F10); }});
   }
   if (!multi && !replay) {
     game.items.push_back({ctx_.t("GM_RESTART"), [this] {
@@ -123,7 +124,9 @@ void Session::openGameMenu() {
     ctx_.say(on ? "SCREEN_TEXT_ON" : "SCREEN_TEXT_OFF");
   }});
   settings.items.push_back({ctx_.t("SOUNDS_MENU"), [this] { openSoundPicker(); }});
-  if (rts_) settings.items.push_back({ctx_.t("KEY_BINDINGS"), [this] { openKeyBindings(); }});
+  // Key bindings are available in both Sound RTS and Classic modes;
+  // openKeyBindings() builds the appropriate pages from ActionRegistry.
+  settings.items.push_back({ctx_.t("KEY_BINDINGS"), [this] { openKeyBindings(); }});
   settings.items.push_back({rts_ ? ctx_.t("GM_USE_CLASSIC") : ctx_.t("GM_USE_RTS"), [this] { setRtsControls(!rts_); }});
   settings.items.push_back({ctx_.t("GM_KEYS_TO_STARCRAFT"), [this] {
     ctx_.keys.setPassthrough(true);

@@ -19,18 +19,22 @@ namespace bc {
 
 Session::Session(Context& ctx) : ctx_(ctx), d_(ctx), menus_(ctx) {
   d_.numberOf = [this](Unit u) { return unitNumber(u); };
-  reloadKeys();
-  loadCueSounds();
+  // Determine the active control scheme before reloadKeys() so syncHookAltKeys()
+  // registers the right Alt shortcuts for the initial layout.
   rts_ = ctx_.config.getString("controls", "soundrts") != "classic";
   ctx_.keys.setRtsControls(rts_);
+  reloadKeys();
+  loadCueSounds();
 }
 
 void Session::setRtsControls(bool on) {
+  setCapturing(false);
   rts_ = on;
   zoom_ = false;
   target_ = nullptr;
-  quickLayer_ = QuickLayer::None;
+  setQuickLayer(QuickLayer::None);
   ctx_.keys.setRtsControls(on);
+  syncHookAltKeys();
   ctx_.config.set("controls", on ? "soundrts" : "classic");
   ctx_.saveConfig();
   ctx_.audio.modeChange();
@@ -101,8 +105,9 @@ void Session::onStart() {
 }
 
 void Session::onEnd(bool isWinner) {
+  setCapturing(false);
   silenceMovement();
-  quickLayer_ = QuickLayer::None;
+  setQuickLayer(QuickLayer::None);
   flushBatches();
   result_ = isWinner ? "VICTORY" : "DEFEAT";
 }
@@ -148,7 +153,9 @@ void Session::frameWork() {
 }
 
 void Session::setMode(Mode m) {
+  const bool changed = mode_ != m;
   mode_ = m;
+  if (changed) syncHookAltKeys();
   ctx_.audio.modeChange();
   if (m == Mode::Navigate) {
     ctx_.say("MODE_NAVIGATION");
@@ -161,9 +168,24 @@ void Session::setMode(Mode m) {
 
 void Session::onKey(const KeyEvent& k) {
   switch (k.kind) {
-    case KeyEvent::Kind::PassthroughOn: quickLayer_ = QuickLayer::None; ctx_.say("KEYS_TO_STARCRAFT"); return;
+    case KeyEvent::Kind::PassthroughOn:
+      setCapturing(false);
+      setQuickLayer(QuickLayer::None);
+      ctx_.say("KEYS_TO_STARCRAFT");
+      return;
     case KeyEvent::Kind::PassthroughOff: ctx_.say("KEYS_TO_BLINDCRAFT"); return;
-    case KeyEvent::Kind::ChatStarted: quickLayer_ = QuickLayer::None; ctx_.say("CHAT_OPEN"); return;
+    case KeyEvent::Kind::ChatPending:
+      // Clear any armed quick layer or BlindCraft menu immediately so an
+      // aborted F7 open never leaves modal state silently active underneath.
+      setQuickLayer(QuickLayer::None);
+      menus_.clear();
+      return;
+    case KeyEvent::Kind::ChatStarted:
+      setCapturing(false);
+      setQuickLayer(QuickLayer::None);
+      menus_.clear();
+      ctx_.say("CHAT_OPEN");
+      return;
     case KeyEvent::Kind::ChatEnded: ctx_.say("CHAT_CLOSED"); return;
     case KeyEvent::Kind::Key: break;
   }
@@ -171,255 +193,376 @@ void Session::onKey(const KeyEvent& k) {
     const std::string name = KeyCombo{k.vk, k.ctrl, k.shift, k.alt}.name();
     ctx_.note("key", name.empty() ? "key " + std::to_string(k.vk) : name);
   }
+  // Run key-binding capture BEFORE Ctrl+Shift+F2 and F10 so F11, F10, and
+  // Ctrl+Shift+F2 all announce KB_RESERVED without toggling passthrough,
+  // writing a bug report, or opening the game menu while capturing.
+  if (captureKey(k)) return;
   // Ctrl+Shift+F2: a bug report of the last few minutes, from anywhere.
-  if (k.vk == VK_F2 && k.ctrl && k.shift) {
+  if (k.vk == vkey::F2 && k.ctrl && k.shift && !k.alt) {
     if (!k.repeat) writeReport();
     return;
   }
   // F10 is StarCraft's game menu key; StarCraft's own menu doesn't read, so
   // BlindCraft's spoken one opens instead, over anything else.
-  if (k.vk == VK_F10 && !k.repeat) {
-    quickLayer_ = QuickLayer::None;
-    menus_.clear();
-    openGameMenu();
+  if (k.vk == vkey::F10 && !k.alt) {
+    if (!k.repeat) {
+      setQuickLayer(QuickLayer::None);
+      menus_.clear();
+      openGameMenu();
+    }
     return;
   }
-  if (captureKey(k)) return;  // waiting for a new key in the key bindings menu
-  if (k.vk == VK_F1 && k.ctrl && k.shift) {
-    setRtsControls(!rts_);
+  if (k.vk == vkey::F1 && k.ctrl && k.shift && !k.alt) {
+    if (!k.repeat) setRtsControls(!rts_);
     return;
   }
   if (menus_.isOpen()) {
     menus_.key(k);
     return;
   }
-  if (k.vk == VK_PAUSE) {
-    quickLayer_ = QuickLayer::None;
-    togglePause();
-    return;
-  }
   if (rts_) {
-    // Quick-command layers are evaluated on the raw physical key before the
-    // legacy rts_keys remap so personal keys.ini bindings are never distorted.
-    if (handleQuickKey(k)) return;
-    if (tryTriggerQuickLayer(k)) return;
-    KeyEvent key = k;
-    if (!applyRemap(key)) return;  // custom keys act as the built-in key of their action
-    const bool ordersKey = key.vk == 'A' || key.vk == VK_RETURN || key.vk == VK_BACK;
-    if ((!Broodwar->self() || Broodwar->isReplay()) && ordersKey) {
-      ctx_.audio.error();
-      ctx_.say("NOT_IN_REPLAY");
-      return;
+    if (quickLayer_ != QuickLayer::None) {
+      // Let the active pause shortcut cancel an open quick layer and pause
+      // immediately rather than failing with QUICK_NO_MATCH.
+      if (const ActionInfo* info = resolveAction(k, {kContextRts})) {
+        if (info->id == ActionId::RtsSettingsPause) {
+          executeCommonAction(info->id, k.repeat);
+          return;
+        }
+      }
     }
-    rtsKey(key);
+    if (handleQuickKey(k)) return;
+    rtsKey(k);
     return;
   }
-  // Replays and observer slots have no player of our own: allow looking
-  // around (cursor, I, L, E, help, speech keys) but no orders or menus.
-  if (!Broodwar->self() || Broodwar->isReplay()) {
-    switch (k.vk) {
-      case VK_LEFT: case VK_RIGHT: case VK_UP: case VK_DOWN: case 'N':
-      case VK_PRIOR: case VK_NEXT: navigateKey(k); return;
-      case 'I': case 'L': case 'E': case 'W': case 'H': case VK_F1: case VK_F2: case VK_F12:
-      case VK_ESCAPE: case 'J': globalKey(k); return;
-      default: ctx_.audio.error(); ctx_.say("NOT_IN_REPLAY"); return;
-    }
-  }
-  if (globalKey(k)) return;
-  if (mode_ == Mode::Select) selectKey(k);
-  else navigateKey(k);
+  classicKey(k);
 }
 
-bool Session::globalKey(const KeyEvent& k) {
-  const int vk = k.vk;
-  if (k.ctrl && vk >= '0' && vk <= '9') { setGroup(vk - '0'); return true; }
-  if (k.shift && vk >= '0' && vk <= '9') { addToGroup(vk - '0'); return true; }
-  if (vk >= '0' && vk <= '9') { recallGroup(vk - '0'); return true; }
+// Resolves a runtime KeyEvent against an ordered cascade of KeyMap contexts
+// (e.g. [quick.triggers] before [rts]) and returns the declarative ActionInfo
+// of the first matching registered action, or nullptr if nothing is bound.
+const ActionInfo* Session::resolveAction(const KeyEvent& k, std::initializer_list<const char*> contexts) const {
+  KeyCombo combo;
+  combo.vk = k.vk;
+  combo.ctrl = k.ctrl;
+  combo.shift = k.shift;
+  combo.alt = k.alt;
+  for (const char* ctx : contexts) {
+    const std::vector<std::string> ids = keys_.actionsFor(ctx, combo);
+    // An explicit override entered later in the cascade must win over an
+    // inherited fixed binding, including a newly added default alternative.
+    for (auto id = ids.rbegin(); id != ids.rend(); ++id) {
+      if (const ActionInfo* info = actionByConfigKey(ctx, *id)) return info;
+    }
+  }
+  return nullptr;
+}
 
-  switch (vk) {
-    case VK_F1: help(); return true;
-    case 'H': help(); return true;
-    case VK_F2:
-      if (k.shift) ctx_.speech.previous();
-      else ctx_.speech.repeatLast();
+// Executes actions shared by Sound RTS and Classic controls from a single
+// implementation (volume, speed, pause, speech backend, language, sounds,
+// speech history, and missing-translation export). Keeping both layouts'
+// ActionIds wired here eliminates code duplication while preserving each
+// layout's independent default keys in [rts] and [classic].
+// Returns true if `id` was handled, or false so the caller can dispatch it.
+bool Session::executeCommonAction(ActionId id, bool repeat) {
+  switch (id) {
+    case ActionId::RtsSettingsVolumeUp:
+    case ActionId::ClassicVolumeUp:
+    case ActionId::RtsSettingsVolumeDown:
+    case ActionId::ClassicVolumeDown: {
+      const bool up = id == ActionId::RtsSettingsVolumeUp || id == ActionId::ClassicVolumeUp;
+      ctx_.audio.setVolume(ctx_.audio.volume() + (up ? 0.1f : -0.1f));
+      ctx_.config.set("volume", std::to_string(ctx_.audio.volume()));
+      ctx_.saveConfig();
+      ctx_.say("VOLUME", {arg(static_cast<int>(ctx_.audio.volume() * 100 + 0.5f))});
+      ctx_.audio.menuMove();
       return true;
-    case VK_F12: {
-      std::string label = ctx_.speech.cycle();
+    }
+    case ActionId::RtsSettingsFaster:
+    case ActionId::ClassicFaster:
+      changeSpeed(+1);
+      return true;
+    case ActionId::RtsSettingsSlower:
+    case ActionId::ClassicSlower:
+      changeSpeed(-1);
+      return true;
+    case ActionId::RtsSettingsPause:
+    case ActionId::ClassicPause:
+      if (!repeat) {
+        setQuickLayer(QuickLayer::None);
+        togglePause();
+      }
+      return true;
+    case ActionId::RtsSettingsSpeech:
+    case ActionId::ClassicSpeech: {
+      const std::string label = ctx_.speech.cycle();
       ctx_.config.set("speech", ctx_.speech.currentId());
       ctx_.saveConfig();
       ctx_.say("SPEECH_SWITCHED", {label});
       return true;
     }
-    case VK_TAB:
+    case ActionId::RtsSettingsLanguage:
+    case ActionId::ClassicLanguage:
+      cycleLanguage();
+      return true;
+    case ActionId::RtsSettingsSounds:
+    case ActionId::ClassicSounds: {
+      const bool on = !ctx_.audio.enabled();
+      ctx_.audio.setEnabled(on);
+      ctx_.config.setBool("sounds", on);
+      ctx_.saveConfig();
+      ctx_.say(on ? "SOUNDS_ON" : "SOUNDS_OFF");
+      return true;
+    }
+    case ActionId::RtsInfoRepeat:
+    case ActionId::ClassicRepeat:
+      ctx_.speech.repeatLast();
+      return true;
+    case ActionId::RtsInfoPrevious:
+    case ActionId::ClassicPrevious:
+      ctx_.speech.previous();
+      return true;
+    case ActionId::RtsSettingsMissingTranslations:
+    case ActionId::ClassicMissingTranslations:
+      writeMissingTranslations();
+      return true;
+    default:
+      return false;
+  }
+}
+
+// Resolves and dispatches a key press while Classic (BlindCraft) controls are
+// active. Handles the reserved Escape key first (leaving category-select mode
+// or silencing speech), then resolves the KeyEvent in cascade through the
+// active submode context ([classic.select] or [classic.navigate]) before
+// falling back to [classic]. Replay/observer permissions are enforced
+// declaratively via ActionInfo::allowedInReplay before delegating to
+// executeCommonAction() or executeClassicAction().
+bool Session::classicKey(const KeyEvent& k) {
+  if (k.vk == vkey::Escape) {
+    if (mode_ != Mode::Navigate) setMode(Mode::Navigate);
+    else ctx_.speech.stop();
+    return true;
+  }
+
+  const char* subContext = mode_ == Mode::Select ? kContextClassicSelect : kContextClassicNavigate;
+  const ActionInfo* info = resolveAction(k, {subContext, kContextClassic});
+  if (!info) return false;
+
+  if ((!Broodwar->self() || Broodwar->isReplay()) && !info->allowedInReplay) {
+    ctx_.audio.error();
+    ctx_.say("NOT_IN_REPLAY");
+    return true;
+  }
+
+  if (executeCommonAction(info->id, k.repeat)) return true;
+  return executeClassicAction(info->id);
+}
+
+// Dispatches every Classic-specific ActionId across [classic],
+// [classic.navigate], and [classic.select]. Shared settings and speech history
+// actions (pause, speed, volume, speech backend, language, sounds, repeat,
+// previous, missing translations) are handled earlier by executeCommonAction().
+bool Session::executeClassicAction(ActionId id) {
+  auto handleBookmark = [&](int index, bool set) {
+    const size_t i = static_cast<size_t>(index);
+    if (set) {
+      bookmarks_[i] = cursor_;
+      bookmarkSet_[i] = true;
+      ctx_.say("BOOKMARK_SET", {arg(index + 1)});
+    } else if (bookmarkSet_[i]) {
+      ctx_.say("BOOKMARK_JUMP", {arg(index + 1)});
+      setCursor(bookmarks_[i], true, true);
+    } else {
+      ctx_.say("BOOKMARK_NOT_SET", {arg(index + 1)});
+    }
+  };
+
+  // In Navigate mode, plain arrow keys jump to the next matching object when
+  // a filter other than Filter::Map is active; otherwise they step 1 tile.
+  auto moveNav = [&](int dx, int dy) {
+    if (filter_ != Filter::Map) jumpInDirection(dx, dy);
+    else moveCursor(dx, dy, 1);
+  };
+
+  auto stepCategory = [&](int dir) {
+    if (categories_.empty()) {
+      ctx_.say("NO_UNITS_AVAILABLE");
+      return;
+    }
+    buildCategories();  // refresh: units die and get built all the time
+    if (categories_.empty()) return;
+    if (catIndex_ >= categories_.size()) catIndex_ = 0;
+    catIndex_ = (catIndex_ + (dir > 0 ? 1 : categories_.size() - 1)) % categories_.size();
+    unitIndex_ = 0;
+    ctx_.audio.menuMove();
+    speakCategoryUnit();
+  };
+
+  auto stepCategoryUnit = [&](int dir) {
+    if (categories_.empty()) {
+      ctx_.say("NO_UNITS_AVAILABLE");
+      return;
+    }
+    if (catIndex_ >= categories_.size()) return;
+    auto& units = categories_[catIndex_].units;
+    if (units.empty()) return;
+    const size_t before = unitIndex_;
+    unitIndex_ = (unitIndex_ + (dir > 0 ? 1 : units.size() - 1)) % units.size();
+    if ((dir > 0 && unitIndex_ < before) || (dir < 0 && unitIndex_ > before))
+      ctx_.audio.menuWrap();
+    else
+      ctx_.audio.menuMove();
+    speakCategoryUnit();
+  };
+
+  switch (id) {
+    // ---- [classic] Map & modes ----
+    case ActionId::ClassicToggleMode:
       setMode(mode_ == Mode::Navigate ? Mode::Select : Mode::Navigate);
       return true;
-    case VK_RETURN:
-      if (k.ctrl) togglePause();
-      else openActionMenu();
+    case ActionId::ClassicModeNavigate:
+      setMode(Mode::Navigate);
       return true;
-    case VK_BACK: clearSelection(); return true;
-    case VK_HOME: {
+    case ActionId::ClassicModeSelect:
+      setMode(Mode::Select);
+      return true;
+    case ActionId::ClassicHome: {
       const TilePosition home = d_.home();
       if (home.isValid()) setCursor(TilePosition(home.x + 2, home.y + 1), true, true);
       return true;
     }
-    case VK_OEM_PLUS: case VK_ADD:
-      if (k.ctrl) { changeSpeed(+1); return true; }
-      return false;
-    case VK_OEM_MINUS: case VK_SUBTRACT:
-      if (k.ctrl) { changeSpeed(-1); return true; }
-      return false;
-    case VK_PRIOR: case VK_NEXT:
-      if (k.ctrl) {
-        ctx_.audio.setVolume(ctx_.audio.volume() + (vk == VK_PRIOR ? 0.1f : -0.1f));
-        ctx_.config.set("volume", std::to_string(ctx_.audio.volume()));
-        ctx_.saveConfig();
-        ctx_.say("VOLUME", {arg(static_cast<int>(ctx_.audio.volume() * 100 + 0.5f))});
-        ctx_.audio.menuMove();
-        return true;
-      }
-      return false;
-    default: break;
-  }
-
-  if (k.ctrl) {
-    switch (vk) {
-      case 'L': cycleLanguage(); return true;
-      case 'G': writeMissingTranslations(); return true;
-      case 'M': {
-        const bool on = !ctx_.audio.enabled();
-        ctx_.audio.setEnabled(on);
-        ctx_.config.setBool("sounds", on);
-        ctx_.saveConfig();
-        ctx_.say(on ? "SOUNDS_ON" : "SOUNDS_OFF");
-        return true;
-      }
-      case 'K': {
-        const bool on = !ctx_.config.getBool("speak_coordinates", false);
-        ctx_.config.setBool("speak_coordinates", on);
-        ctx_.saveConfig();
-        ctx_.say(on ? "COORDS_ON" : "COORDS_OFF");
-        return true;
-      }
-      case 'T': case 'Y': case 'U': {
-        const int i = vk == 'T' ? 0 : vk == 'Y' ? 1 : 2;
-        bookmarks_[i] = cursor_;
-        bookmarkSet_[i] = true;
-        ctx_.say("BOOKMARK_SET", {arg(i + 1)});
-        return true;
-      }
-      default: return false;  // Ctrl+arrows etc. belong to the modes
-    }
-  }
-
-  switch (vk) {
-    case 'C': setMode(Mode::Navigate); return true;
-    case 'X': setMode(Mode::Select); return true;
-    case 'R': speakResources(); return true;
-    case 'Q': speakProduction(); return true;
-    case 'E': speakEnemies(); return true;
-    case 'L': speakLocation(); return true;
-    case 'I': describeCursor(true); return true;
-    case 'V': speakSelection(); return true;
-    case 'B': openBuildMenu(); return true;
-    case 'F': openProductionMenu(); return true;
-    case 'W': cycleFilter(); return true;
-    case 'J':
+    case ActionId::ClassicLastAlert:
       if (lastAlert_.isValid()) setCursor(lastAlert_, true, true);
       else ctx_.say("NO_ALERT");
       return true;
-    case 'T': case 'Y': case 'U': {
-      const int i = vk == 'T' ? 0 : vk == 'Y' ? 1 : 2;
-      if (bookmarkSet_[i]) {
-        ctx_.say("BOOKMARK_JUMP", {arg(i + 1)});
-        setCursor(bookmarks_[i], true, true);
-      } else {
-        ctx_.say("BOOKMARK_NOT_SET", {arg(i + 1)});
-      }
+    case ActionId::ClassicCycleFilter:
+      cycleFilter();
       return true;
-    }
-    case 'A': case 'M': case 'S': case 'P': case 'G': case 'D':
-      command(static_cast<char>(vk), k.shift);
-      return true;
-    case VK_ESCAPE:
-      if (mode_ != Mode::Navigate) setMode(Mode::Navigate);
-      else ctx_.speech.stop();
-      return true;
-    default: return false;
-  }
-}
+    case ActionId::ClassicBookmark1Go: handleBookmark(0, false); return true;
+    case ActionId::ClassicBookmark1Set: handleBookmark(0, true); return true;
+    case ActionId::ClassicBookmark2Go: handleBookmark(1, false); return true;
+    case ActionId::ClassicBookmark2Set: handleBookmark(1, true); return true;
+    case ActionId::ClassicBookmark3Go: handleBookmark(2, false); return true;
+    case ActionId::ClassicBookmark3Set: handleBookmark(2, true); return true;
 
-void Session::navigateKey(const KeyEvent& k) {
-  int dx = 0, dy = 0;
-  switch (k.vk) {
-    case VK_LEFT: dx = -1; break;
-    case VK_RIGHT: dx = 1; break;
-    case VK_UP: dy = -1; break;
-    case VK_DOWN: dy = 1; break;
-    case VK_SPACE:
-      if (k.ctrl) selectSameTypeNearCursor();
-      else toggleSelect(unitAtCursor());
-      return;
-    case 'N': cycleUnitAtCursor(k.shift ? -1 : 1); return;
-    case VK_PRIOR: cycleFilterList(-1); return;
-    case VK_NEXT: cycleFilterList(1); return;
-    default: return;
-  }
-  if (k.ctrl) jumpInDirection(dx, dy);
-  else if (filter_ != Filter::Map && !k.shift) jumpInDirection(dx, dy);
-  else moveCursor(dx, dy, k.shift ? 8 : 1);
-}
+    // ---- [classic] Units & control groups 0..9 ----
+    case ActionId::ClassicClearSelection: clearSelection(); return true;
+    case ActionId::ClassicGroup0Recall: recallGroup(0); return true;
+    case ActionId::ClassicGroup0Set: setGroup(0); return true;
+    case ActionId::ClassicGroup0Add: addToGroup(0); return true;
+    case ActionId::ClassicGroup1Recall: recallGroup(1); return true;
+    case ActionId::ClassicGroup1Set: setGroup(1); return true;
+    case ActionId::ClassicGroup1Add: addToGroup(1); return true;
+    case ActionId::ClassicGroup2Recall: recallGroup(2); return true;
+    case ActionId::ClassicGroup2Set: setGroup(2); return true;
+    case ActionId::ClassicGroup2Add: addToGroup(2); return true;
+    case ActionId::ClassicGroup3Recall: recallGroup(3); return true;
+    case ActionId::ClassicGroup3Set: setGroup(3); return true;
+    case ActionId::ClassicGroup3Add: addToGroup(3); return true;
+    case ActionId::ClassicGroup4Recall: recallGroup(4); return true;
+    case ActionId::ClassicGroup4Set: setGroup(4); return true;
+    case ActionId::ClassicGroup4Add: addToGroup(4); return true;
+    case ActionId::ClassicGroup5Recall: recallGroup(5); return true;
+    case ActionId::ClassicGroup5Set: setGroup(5); return true;
+    case ActionId::ClassicGroup5Add: addToGroup(5); return true;
+    case ActionId::ClassicGroup6Recall: recallGroup(6); return true;
+    case ActionId::ClassicGroup6Set: setGroup(6); return true;
+    case ActionId::ClassicGroup6Add: addToGroup(6); return true;
+    case ActionId::ClassicGroup7Recall: recallGroup(7); return true;
+    case ActionId::ClassicGroup7Set: setGroup(7); return true;
+    case ActionId::ClassicGroup7Add: addToGroup(7); return true;
+    case ActionId::ClassicGroup8Recall: recallGroup(8); return true;
+    case ActionId::ClassicGroup8Set: setGroup(8); return true;
+    case ActionId::ClassicGroup8Add: addToGroup(8); return true;
+    case ActionId::ClassicGroup9Recall: recallGroup(9); return true;
+    case ActionId::ClassicGroup9Set: setGroup(9); return true;
+    case ActionId::ClassicGroup9Add: addToGroup(9); return true;
 
-void Session::selectKey(const KeyEvent& k) {
-  if (categories_.empty()) {
-    if (k.vk == VK_UP || k.vk == VK_DOWN || k.vk == VK_LEFT || k.vk == VK_RIGHT)
-      ctx_.say("NO_UNITS_AVAILABLE");
-    return;
-  }
-  switch (k.vk) {
-    case VK_LEFT: case VK_RIGHT: {
-      buildCategories();  // refresh: units die and get built all the time
-      if (categories_.empty()) return;
-      if (catIndex_ >= categories_.size()) catIndex_ = 0;
-      catIndex_ = (catIndex_ + (k.vk == VK_RIGHT ? 1 : categories_.size() - 1)) % categories_.size();
-      unitIndex_ = 0;
-      ctx_.audio.menuMove();
-      speakCategoryUnit();
-      return;
+    // ---- [classic] Orders & menus ----
+    case ActionId::ClassicActionMenu: openActionMenu(); return true;
+    case ActionId::ClassicBuildMenu: openBuildMenu(); return true;
+    case ActionId::ClassicProductionMenu: openProductionMenu(); return true;
+    case ActionId::ClassicCmdAttack: command('A', false); return true;
+    case ActionId::ClassicCmdAttackQueue: command('A', true); return true;
+    case ActionId::ClassicCmdMove: command('M', false); return true;
+    case ActionId::ClassicCmdMoveQueue: command('M', true); return true;
+    case ActionId::ClassicCmdStop: command('S', false); return true;
+    case ActionId::ClassicCmdStopQueue: command('S', true); return true;
+    case ActionId::ClassicCmdPatrol: command('P', false); return true;
+    case ActionId::ClassicCmdPatrolQueue: command('P', true); return true;
+    case ActionId::ClassicCmdSmart: command('G', false); return true;
+    case ActionId::ClassicCmdSmartQueue: command('G', true); return true;
+    case ActionId::ClassicCmdHold: command('D', false); return true;
+    case ActionId::ClassicCmdHoldQueue: command('D', true); return true;
+
+    // ---- [classic] Information & Classic-only settings ----
+    case ActionId::ClassicHelp:
+      help();
+      return true;
+    case ActionId::ClassicResources: speakResources(); return true;
+    case ActionId::ClassicProduction: speakProduction(); return true;
+    case ActionId::ClassicEnemies: speakEnemies(); return true;
+    case ActionId::ClassicLocation: speakLocation(); return true;
+    case ActionId::ClassicDescribe: describeCursor(true); return true;
+    case ActionId::ClassicSelection: speakSelection(); return true;
+    case ActionId::ClassicCoords: {
+      const bool on = !ctx_.config.getBool("speak_coordinates", false);
+      ctx_.config.setBool("speak_coordinates", on);
+      ctx_.saveConfig();
+      ctx_.say(on ? "COORDS_ON" : "COORDS_OFF");
+      return true;
     }
-    case VK_UP: case VK_DOWN: {
-      auto& units = categories_[catIndex_].units;
-      if (units.empty()) return;
-      const size_t before = unitIndex_;
-      unitIndex_ = (unitIndex_ + (k.vk == VK_DOWN ? 1 : units.size() - 1)) % units.size();
-      if ((k.vk == VK_DOWN && unitIndex_ < before) || (k.vk == VK_UP && unitIndex_ > before))
-        ctx_.audio.menuWrap();
-      else
-        ctx_.audio.menuMove();
-      speakCategoryUnit();
-      return;
-    }
-    case VK_SPACE: {
+
+    // ---- [classic.navigate] Navigate submode ----
+    case ActionId::ClassicNavNorth: moveNav(0, -1); return true;
+    case ActionId::ClassicNavSouth: moveNav(0, 1); return true;
+    case ActionId::ClassicNavWest: moveNav(-1, 0); return true;
+    case ActionId::ClassicNavEast: moveNav(1, 0); return true;
+    case ActionId::ClassicNavFastNorth: moveCursor(0, -1, 8); return true;
+    case ActionId::ClassicNavFastSouth: moveCursor(0, 1, 8); return true;
+    case ActionId::ClassicNavFastWest: moveCursor(-1, 0, 8); return true;
+    case ActionId::ClassicNavFastEast: moveCursor(1, 0, 8); return true;
+    case ActionId::ClassicNavJumpNorth: jumpInDirection(0, -1); return true;
+    case ActionId::ClassicNavJumpSouth: jumpInDirection(0, 1); return true;
+    case ActionId::ClassicNavJumpWest: jumpInDirection(-1, 0); return true;
+    case ActionId::ClassicNavJumpEast: jumpInDirection(1, 0); return true;
+    case ActionId::ClassicNavSelectUnit: toggleSelect(unitAtCursor()); return true;
+    case ActionId::ClassicNavSelectSameType: selectSameTypeNearCursor(); return true;
+    case ActionId::ClassicNavCycleUnitNext: cycleUnitAtCursor(1); return true;
+    case ActionId::ClassicNavCycleUnitPrev: cycleUnitAtCursor(-1); return true;
+    case ActionId::ClassicNavFilterPrev: cycleFilterList(-1); return true;
+    case ActionId::ClassicNavFilterNext: cycleFilterList(1); return true;
+
+    // ---- [classic.select] Category-select submode ----
+    case ActionId::ClassicSelectPrevCategory: stepCategory(-1); return true;
+    case ActionId::ClassicSelectNextCategory: stepCategory(1); return true;
+    case ActionId::ClassicSelectPrevUnit: stepCategoryUnit(-1); return true;
+    case ActionId::ClassicSelectNextUnit: stepCategoryUnit(1); return true;
+    case ActionId::ClassicSelectToggleUnit: {
+      if (categories_.empty() || catIndex_ >= categories_.size()) return true;
       auto& units = categories_[catIndex_].units;
       if (unitIndex_ < units.size()) toggleSelect(units[unitIndex_]);
-      return;
+      return true;
     }
-    case 'A':
-      if (k.ctrl) {
-        int added = 0;
-        for (Unit u : categories_[catIndex_].units) {
-          if (u->exists() &&
-              std::find(selection_.begin(), selection_.end(), u) == selection_.end()) {
-            selection_.push_back(u);
-            ++added;
-          }
+    case ActionId::ClassicSelectAddCategory: {
+      if (categories_.empty() || catIndex_ >= categories_.size()) return true;
+      int added = 0;
+      for (Unit u : categories_[catIndex_].units) {
+        if (u->exists() &&
+            std::find(selection_.begin(), selection_.end(), u) == selection_.end()) {
+          selection_.push_back(u);
+          ++added;
         }
-        ctx_.audio.select();
-        ctx_.say("CATEGORY_ADDED", {arg(added), categories_[catIndex_].label,
-                                    arg(static_cast<int>(selection_.size()))});
       }
-      return;
-    default: return;
+      ctx_.audio.select();
+      ctx_.say("CATEGORY_ADDED", {arg(added), categories_[catIndex_].label,
+                                  arg(static_cast<int>(selection_.size()))});
+      return true;
+    }
+
+    default:
+      return false;
   }
 }
 

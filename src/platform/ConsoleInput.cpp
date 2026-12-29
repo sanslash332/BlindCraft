@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 #include "ConsoleInput.h"
 
+#include "../core/KeyCombo.h"
+
 namespace bc {
 
 ConsoleInput::ConsoleInput() {
@@ -27,7 +29,7 @@ bool ConsoleInput::poll(KeyEvent& out, unsigned timeoutMs) {
       if (rec[i].EventType != KEY_EVENT || !rec[i].Event.KeyEvent.bKeyDown) continue;
       const auto& k = rec[i].Event.KeyEvent;
       const WORD vk = k.wVirtualKeyCode;
-      if (vk == VK_SHIFT || vk == VK_CONTROL || vk == VK_MENU || vk == 0) continue;
+      if (vk == 0 || isModifierKey(vk)) continue;
       KeyEvent e;
       e.vk = vk;
       e.ctrl = (k.dwControlKeyState & (LEFT_CTRL_PRESSED | RIGHT_CTRL_PRESSED)) != 0;

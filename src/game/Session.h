@@ -6,11 +6,14 @@
 
 #include <array>
 #include <functional>
+#include <initializer_list>
 #include <map>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
 
+#include "../core/ActionRegistry.h"
 #include "../core/EventBatcher.h"
 #include "../core/KeyMap.h"
 #include "../core/Triggers.h"
@@ -24,7 +27,10 @@ namespace bc {
 class Session {
  public:
   explicit Session(Context& ctx);
-  ~Session() { silenceMovement(); }
+  ~Session() {
+    setCapturing(false);
+    silenceMovement();
+  }
   Session(const Session&) = delete;
   Session& operator=(const Session&) = delete;
 
@@ -46,9 +52,18 @@ class Session {
   enum class Filter { Map, OwnBuildings, OwnUnits, Enemies, Resources, IdleWorkers, Count };
 
   // ---- keys (Session.cpp)
-  bool globalKey(const KeyEvent& k);
-  void navigateKey(const KeyEvent& k);
-  void selectKey(const KeyEvent& k);
+  // Resolves a runtime KeyEvent through an ordered list of KeyMap contexts
+  // into its registered ActionInfo metadata, or nullptr if unbound.
+  const ActionInfo* resolveAction(const KeyEvent& k, std::initializer_list<const char*> contexts) const;
+  // Shared handler for actions common to Sound RTS and Classic (volume, speed,
+  // pause, speech, language, sounds, speech history, missing translations).
+  bool executeCommonAction(ActionId id, bool repeat);
+  // Resolves and dispatches a key event while Classic (BlindCraft) controls
+  // are active, cascading through the active submode context
+  // ([classic.select] or [classic.navigate]) before [classic].
+  bool classicKey(const KeyEvent& k);
+  // Dispatches Classic-specific actions not handled by executeCommonAction().
+  bool executeClassicAction(ActionId id);
   void help();
   void setMode(Mode m);
 
@@ -138,34 +153,34 @@ class Session {
   void cycleLanguage();
   void writeMissingTranslations();
 
-  // ---- keys (KeyBindings.cpp): one KeyMap for the Sound RTS controls
-  // ([rts]) and the quick layers ([quick.*]), from built-in defaults,
-  // keymaps/en.keys, keymaps/<language>.keys and the player's own
-  // keys/<language>.ini, which the Key bindings menu edits. Each language
-  // has its own keys.
-  struct Binding {
-    int group;          // menu page
-    std::string id;     // action name in [rts], e.g. "units.here"
-    std::string label;  // already translated
-    uint32_t def;       // built-in KeyCombo code
-  };
-  std::vector<Binding> rtsBindings() const;
+  // ---- keys (KeyBindings.cpp): one KeyMap for all bindable controls ([rts],
+  // [classic*], and [quick.*]), from built-in defaults, keymaps/en.keys,
+  // keymaps/<language>.keys and the player's own keys/<language>.ini, which
+  // the Key bindings menu edits. Each language has its own keys. Action
+  // metadata and menu organization come directly from ActionRegistry.
   void reloadKeys();       // at start and when the language changes
-  bool saveKeys();         // the player's file for this language; false if it couldn't be written
-  void rebuildRemap();     // remap_ and the hook's Alt keys from keys_
+  bool saveKeys(KeyMap staged, const KeyMap::ActionKeys& personal);
+  void warnUnreadableKeys();
+  void syncHookAltKeys();  // sync KeyboardHook's captured Alt keys for the active layout
   void migrateOldKeys();   // rts_keys in blindcraft.ini (before alpha.46) into this language's file
   std::string userKeysPath() const;
   std::string keyLabel(const std::string& context, const std::string& id) const;
-  void openKeyBindings(size_t page = 0, size_t item = 0);
+  void openKeyBindings(size_t page = 0, size_t item = 0, bool quiet = false);
+  // Submenu for an action that already has shortcuts: change a shortcut, add
+  // an additional shortcut, or clear all shortcuts for that action.
+  void openActionKeyMenu(const std::string& ctx, const std::string& id, const std::string& label,
+                         size_t page, size_t item);
+  // Starts or stops key-binding capture and mirrors the state to KeyboardHook.
+  void setCapturing(bool on, bool adding = false);
   bool captureKey(const KeyEvent& k);  // true while waiting for a new key
-  // Turns the key pressed into the built-in key of the action it now does;
-  // false if it now does nothing (its action moved to another key).
-  bool applyRemap(KeyEvent& k) const;
   KeyMap keys_;      // what's in effect
   KeyMap keysBase_;  // the same without the player's own file
-  std::map<uint32_t, uint32_t> remap_;  // key pressed -> the built-in key it acts as (0: nothing)
+  KeyMap::FileSnapshot keysFile_;
+  KeyMap::ActionKeys personalKeys_;
   bool capturing_ = false;
+  bool captureAdding_ = false;
   std::string captureCtx_, captureId_, captureLabel_;
+  std::optional<KeyCombo> captureCombo_;
   size_t capturePage_ = 0, captureItem_ = 0;
 
   // Where a unit really is: a loaded unit is where its transport is.
@@ -396,6 +411,7 @@ class Session {
 
   // ---- Sound RTS controls (RtsControls.cpp), the default scheme
   bool rtsKey(const KeyEvent& k);
+  bool executeRtsAction(ActionId id);
   void rtsHelp();
   int squareSize() const;
   int squaresX() const;
@@ -429,7 +445,8 @@ class Session {
   void sayHealth();
 
   // ---- quick-command shortcut layers (QuickCommands.cpp)
-  bool tryTriggerQuickLayer(const KeyEvent& k);
+  void enterQuickLayer(QuickLayer layer);
+  void setQuickLayer(QuickLayer layer);
   bool handleQuickKey(const KeyEvent& k);
   void speakQuickLayerHelp(QuickLayer layer);
   QuickLayer quickLayer_ = QuickLayer::None;
