@@ -952,6 +952,19 @@ MOVE_SOUNDS_OWN=Who you command: {0}
 MOVE_SOUNDS_ENEMY=Enemies moving on or next to your square: {0}
 MOVE_SOUNDS_VOLUME=Volume: {0} percent; Enter for the next step
 
+# ---- landing and add-ons
+LANDING={0} landing on square {1}
+LANDING_ADDON={0} landing on square {1}, with room for an add-on
+LAND_NO_ROOM=Nowhere on this square for {0} to land: {1}
+ADDON_WHY_EDGE=the map's edge
+ADDON_WHY_GROUND=a cliff or ground that can't be built on
+ADDON_WHY_CREEP=creep
+ADDON_WHY_UNIT=a {0}
+ADDON_BUSY=No room for a {0} next to {1}: {2} is in the way on its right. It's busy now; try again when it's done.
+ADDON_NOWHERE=No room for a {0} next to {1}: {2} is in the way on its right, and there's no spot with room nearby.
+ADDON_MOVING=No room for a {0} next to {1}: {2} is in the way on its right. It lifts off, lands on square {3} where there's room, then builds it.
+ADDON_GAVE_UP={1} couldn't move to build its {0}
+
 # ---- quick-command shortcut layers
 QUICK_LAYER_ACTIONS=Actions
 QUICK_LAYER_PRODUCE=Train

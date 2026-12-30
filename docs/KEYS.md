@@ -359,6 +359,17 @@ panned toward the spot (BlindCraft finds it in StarCraft's sound list by
 name and logs which file; the "Building placed" cue can change it). Settings: `sound_<cue>`
 and `starcraft_sounds` in `blindcraft.ini`; the log says which loaded.
 
+### Lifting off and add-ons
+
+Terran buildings that can fly have Lift and Land orders. Land picks the
+best spot on your square (or near the cursor in classic controls or zoomed
+in): where the building took off from, if that's on the square, or onto its
+own add-on, else a spot with room for an add-on, nearest the middle. Factories,
+Starports, Command Centers and Science Facilities are placed with that room
+too. If an add-on still has no room (a cliff, the map's edge, a building or
+creep on the building's right), BlindCraft says what's in the way, lifts the
+building, lands it nearby where there's room and builds the add-on.
+
 ### Footsteps and engines
 
 You hear the units you command move: footsteps for walkers, in time with
@@ -372,7 +383,9 @@ farther from your view; when it stops, so does the sound. Workers going to
 and from minerals or gas stay quiet. Enemies you can see moving on your
 square or the eight around it (within 12 tiles of the cursor in classic
 controls or zoomed in) are heard the same way, with a low undertone on
-their steps and a lower air sound. F10, Settings, Sounds, "Footsteps and
+their steps and a lower air sound. During a fight nearby they drop well
+back so StarCraft's battle sounds come through, and units that are fighting
+make no steps. F10, Settings, Sounds, "Footsteps and
 engines" turns each on or off and sets their volume (`move_sounds_own`,
 `move_sounds_enemy`, `move_sounds_volume` in `blindcraft.ini`).
 

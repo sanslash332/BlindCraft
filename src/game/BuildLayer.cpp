@@ -111,8 +111,11 @@ TilePosition Session::fitOnSquare(UnitType type, int sx, int sy, std::string* wh
       }
     return !type.requiresPsi() || Broodwar->hasPower(p, type);
   };
-  for (TilePosition p : spots)
-    if (groundOk(p) && Broodwar->canBuildHere(p, type, builder)) return p;
+  // Factories, Starports and the like leave room on their right for an
+  // add-on where they can; anywhere that fits otherwise.
+  for (int pass = type.canBuildAddon() ? 0 : 1; pass < 2; ++pass)
+    for (TilePosition p : spots)
+      if (groundOk(p) && Broodwar->canBuildHere(p, type, builder) && (pass == 1 || addonRoom(p, type))) return p;
   if (why) {
     // Why not: say the thing the player can do something about.
     bool power = false, creep = false, ground = false;

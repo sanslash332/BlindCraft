@@ -1304,6 +1304,19 @@ MOVE_SOUNDS_OWN=Quien controlas: {0}
 MOVE_SOUNDS_ENEMY=Enemigos moviéndose en tu cuadro o junto a él: {0}
 MOVE_SOUNDS_VOLUME=Volumen: {0} por ciento; Intro para el siguiente nivel
 
+# ---- landing and add-ons
+LANDING={0} aterriza en el cuadro {1}
+LANDING_ADDON={0} aterriza en el cuadro {1}, con espacio para un anexo
+LAND_NO_ROOM=No hay sitio en este cuadro para que {0} aterrice: {1}
+ADDON_WHY_EDGE=el borde del mapa
+ADDON_WHY_GROUND=un acantilado o terreno donde no se puede construir
+ADDON_WHY_CREEP=creep
+ADDON_WHY_UNIT=un {0}
+ADDON_BUSY=No hay espacio para un {0} junto a {1}: {2} estorba a su derecha. Ahora está ocupado; inténtalo cuando termine.
+ADDON_NOWHERE=No hay espacio para un {0} junto a {1}: {2} estorba a su derecha, y no hay ningún sitio con espacio cerca.
+ADDON_MOVING=No hay espacio para un {0} junto a {1}: {2} estorba a su derecha. Despega, aterriza en el cuadro {3} donde hay espacio y luego lo construye.
+ADDON_GAVE_UP={1} no pudo moverse para construir su {0}
+
 # ---- subcapas de atajos rápidos
 QUICK_LAYER_ACTIONS=Acciones
 QUICK_LAYER_PRODUCE=Entrenar

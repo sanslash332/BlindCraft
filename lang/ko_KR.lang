@@ -907,6 +907,19 @@ MOVE_SOUNDS_OWN=지휘 중인 유닛: {0}
 MOVE_SOUNDS_ENEMY=내 구역이나 옆 구역에서 움직이는 적: {0}
 MOVE_SOUNDS_VOLUME=음량: {0}퍼센트, Enter로 다음 단계
 
+# ---- landing and add-ons
+LANDING={0}이(가) {1} 구역에 착륙합니다
+LANDING_ADDON={0}이(가) 애드온 자리가 있는 {1} 구역에 착륙합니다
+LAND_NO_ROOM=이 구역에는 {0}이(가) 착륙할 곳이 없습니다: {1}
+ADDON_WHY_EDGE=맵 가장자리
+ADDON_WHY_GROUND=절벽이나 건설할 수 없는 땅
+ADDON_WHY_CREEP=크립
+ADDON_WHY_UNIT={0}
+ADDON_BUSY={1} 옆에 {0}을(를) 지을 자리가 없습니다: 오른쪽에 {2}이(가) 있습니다. 지금은 작업 중이니 끝나면 다시 시도하세요.
+ADDON_NOWHERE={1} 옆에 {0}을(를) 지을 자리가 없습니다: 오른쪽에 {2}이(가) 있고 근처에도 자리가 없습니다.
+ADDON_MOVING={1} 옆에 {0}을(를) 지을 자리가 없습니다: 오른쪽에 {2}이(가) 있습니다. 이륙해서 자리가 있는 {3} 구역에 착륙한 뒤 짓습니다.
+ADDON_GAVE_UP={1}이(가) {0}을(를) 짓기 위해 옮기지 못했습니다
+
 # ---- names of units, abilities and upgrades
 tech.Archon_Warp=아칸 합체
 tech.Burrowing=버로우

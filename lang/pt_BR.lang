@@ -907,6 +907,19 @@ MOVE_SOUNDS_OWN=Quem você comanda: {0}
 MOVE_SOUNDS_ENEMY=Inimigos se movendo no seu quadrado ou ao lado: {0}
 MOVE_SOUNDS_VOLUME=Volume: {0} por cento; Enter para o próximo nível
 
+# ---- landing and add-ons
+LANDING={0} pousando no quadrado {1}
+LANDING_ADDON={0} pousando no quadrado {1}, com espaço para um anexo
+LAND_NO_ROOM=Nenhum lugar neste quadrado para {0} pousar: {1}
+ADDON_WHY_EDGE=a borda do mapa
+ADDON_WHY_GROUND=um penhasco ou chão onde não dá para construir
+ADDON_WHY_CREEP=gosma
+ADDON_WHY_UNIT=um {0}
+ADDON_BUSY=Sem espaço para {0} ao lado de {1}: {2} atrapalha à direita. Está ocupado agora; tente de novo quando terminar.
+ADDON_NOWHERE=Sem espaço para {0} ao lado de {1}: {2} atrapalha à direita, e não há lugar com espaço por perto.
+ADDON_MOVING=Sem espaço para {0} ao lado de {1}: {2} atrapalha à direita. Ele decola, pousa no quadrado {3}, onde há espaço, e depois o constrói.
+ADDON_GAVE_UP={1} não conseguiu se mudar para construir {0}
+
 # ---- names of units, abilities and upgrades
 plural.Protoss_Arbiter=Árbitros
 plural.Protoss_Arbiter_Tribunal=Tribunais do Árbitro

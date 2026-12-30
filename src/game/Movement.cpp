@@ -41,7 +41,7 @@ double speedOf(Unit u) { return std::hypot(u->getVelocityX(), u->getVelocityY())
 void Session::movementSounds() {
   const bool own = ctx_.config.getBool("move_sounds_own", true);
   const bool enemy = ctx_.config.getBool("move_sounds_enemy", true);
-  const float volume = ctx_.config.getInt("move_sounds_volume", 60, 0, 100) / 100.0f;
+  const float volume = ctx_.config.getInt("move_sounds_volume", 40, 0, 100) / 100.0f;
   const int frame = Broodwar->getFrameCount();
   const bool quiet = !ctx_.audio.enabled() || volume <= 0 || Broodwar->isPaused() || !Broodwar->self();
 
@@ -51,8 +51,18 @@ void Session::movementSounds() {
   };
   // [source][gait]: source 0 = who you command, 1 = enemies near your view.
   Group groups[2][static_cast<int>(Gait::None)];
+  // A fight nearby: StarCraft's own battle sounds matter more, so steps and
+  // engines drop well back, and units that are fighting make no steps.
+  bool fighting = false;
+  auto inFight = [](Unit u) {
+    return u->isAttacking() || u->isStartingAttack() || u->isUnderAttack() || u->getOrder() == Orders::AttackUnit;
+  };
   auto add = [&](int source, Unit u) {
     if (!u->exists() || u->isLoaded() || u->isBurrowed()) return;
+    if (inFight(u)) {
+      fighting = true;
+      return;
+    }
     const Gait g = gaitOf(u);
     if (g == Gait::None) return;
     const double v = speedOf(u);
@@ -98,7 +108,7 @@ void Session::movementSounds() {
       const Group& gr = groups[source][gi];
       const double speed = gr.count ? gr.speed / gr.count : 0;
       const float pan = gr.count ? static_cast<float>(gr.pan / gr.count) : 0.0f;
-      const float gain = volume * groupGain(gr.count, gr.nearest);
+      const float gain = volume * groupGain(gr.count, gr.nearest) * (fighting ? 0.3f : 1.0f);
       if (g == Gait::Air || g == Gait::Hover) {
         const int slot = g == Gait::Air ? (isEnemy ? kHumEnemyAir : kHumOwnAir)
                                         : (isEnemy ? kHumEnemyHover : kHumOwnHover);
@@ -138,7 +148,7 @@ void Session::openMovementSounds(size_t at, bool reopen) {
   };
   page.items.push_back(toggle("move_sounds_own", "MOVE_SOUNDS_OWN", 0));
   page.items.push_back(toggle("move_sounds_enemy", "MOVE_SOUNDS_ENEMY", 1));
-  const int vol = ctx_.config.getInt("move_sounds_volume", 60, 0, 100);
+  const int vol = ctx_.config.getInt("move_sounds_volume", 40, 0, 100);
   page.items.push_back({ctx_.t("MOVE_SOUNDS_VOLUME", {std::to_string(vol)}), [this, vol] {
     const int next = vol >= 100 ? 20 : (vol / 20 + 1) * 20;  // 20, 40 ... 100, then round again
     ctx_.config.set("move_sounds_volume", std::to_string(next));

@@ -907,6 +907,19 @@ MOVE_SOUNDS_OWN=指揮中のユニット: {0}
 MOVE_SOUNDS_ENEMY=自分の区画か隣の区画で動く敵: {0}
 MOVE_SOUNDS_VOLUME=音量: {0} パーセント、Enter で次の段階
 
+# ---- landing and add-ons
+LANDING={0} が区画 {1} に着陸します
+LANDING_ADDON={0} がアドオンの場所がある区画 {1} に着陸します
+LAND_NO_ROOM=この区画に {0} が着陸できる場所がありません: {1}
+ADDON_WHY_EDGE=マップの端
+ADDON_WHY_GROUND=崖か建設できない地面
+ADDON_WHY_CREEP=クリープ
+ADDON_WHY_UNIT={0}
+ADDON_BUSY={1} の隣に {0} を建てる場所がありません: 右側に {2} があります。今は作業中なので、終わったらもう一度試してください。
+ADDON_NOWHERE={1} の隣に {0} を建てる場所がありません: 右側に {2} があり、近くにも場所がありません。
+ADDON_MOVING={1} の隣に {0} を建てる場所がありません: 右側に {2} があります。浮上して場所のある区画 {3} に着陸し、それから建てます。
+ADDON_GAVE_UP={1} は {0} を建てるために移動できませんでした
+
 # ---- names of units, abilities and upgrades
 tech.Archon_Warp=アルコン合体
 tech.Burrowing=バロウ

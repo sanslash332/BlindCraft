@@ -421,15 +421,48 @@ Menu Session::actionMenu(const std::vector<Unit>& units) {
       }
     }, false, "act.get_in", QuickLayer::Actions, false});
   }
-  addAll("ACTION_LIFT", "act.lift", true, [](Unit u) { return u->canLift(); }, [](Unit u) { return u->lift(); }, "ORDER_DONE");
+  addAll("ACTION_LIFT", "act.lift", true, [](Unit u) { return u->canLift(); },
+         [this](Unit u) {
+           liftedFrom_[u->getID()] = u->getTilePosition();  // Land tries here first
+           return u->lift();
+         },
+         "ORDER_DONE");
+  // Land: the best spot on your square (Sound RTS) or near the cursor, not
+  // just its very centre; with room for an add-on where the building takes
+  // one, and back onto its own add-on if that's there.
+  if (any([](Unit u) { return u->canLand(); })) {
+    orders.items.push_back({ctx_.t("ACTION_LAND"), [this, units] {
+      int n = 0;
+      bool said = false;
+      std::set<TilePosition> taken;  // two Barracks don't pick the same spot
+      for (Unit u : units) {
+        if (!u->exists() || !u->canLand()) continue;
+        std::string why;
+        bool addonRoom = false;
+        const TilePosition at = landingSpot(u, taken, &why, &addonRoom);
+        if (!at.isValid()) {
+          ctx_.audio.error();
+          ctx_.say("LAND_NO_ROOM", {unitName(u), why});
+          said = true;
+          continue;
+        }
+        const bool ok = u->land(at);
+        ctx_.note("order", unitLabel(u) + " land at (" + std::to_string(at.x) + "," + std::to_string(at.y) +
+                               "): " + (ok ? "accepted" : bwapiError()));
+        if (!ok) continue;
+        taken.insert(at);
+        ++n;
+        if (n == 1) {
+          voiceYes();
+          ctx_.say(addonRoom ? "LANDING_ADDON" : "LANDING",
+                   {unitName(u), squareName(at.x / squareSize(), at.y / squareSize())});
+        }
+      }
+      if (n == 0 && !said) reportResult(false, "");
+    }, false, "act.land", QuickLayer::Actions, false});
+  }
   {
     const TilePosition c = cursor_;
-    addAll("ACTION_LAND", "act.land", false, [](Unit u) { return u->canLand(); },
-           [c](Unit u) {
-             const UnitType t = u->getType();
-             return u->land(TilePosition(c.x - t.tileWidth() / 2, c.y - t.tileHeight() / 2));
-           },
-           "ORDER_DONE");
     addAll("ACTION_RALLY", "act.rally", false, [](Unit u) { return u->canSetRallyPosition(); },
            [c](Unit u) { return u->setRallyPoint(tileCentre(c)); }, "ORDER_RALLY");
   }
@@ -476,6 +509,12 @@ Menu Session::actionMenu(const std::vector<Unit>& units) {
           for (Unit u : units)
             if (u->exists() && u->getType() == pt && u->canBuildAddon(t)) {
               reportResult(u->buildAddon(t), ctx_.t("ADDON_STARTED", {d_.name(t)}));
+              return;
+            }
+          // No room next to it? Say what's in the way, and move it.
+          for (Unit u : units)
+            if (u->exists() && u->getType() == pt && !u->getAddon() && Broodwar->canMake(t, u)) {
+              addonElsewhere(u, t);
               return;
             }
           ctx_.audio.error();
@@ -713,18 +752,20 @@ void Session::placeBuilding(Unit worker, UnitType type) {
   if (!spot.isValid() && !type.isRefinery()) {
     // Centre the footprint on the cursor, then spiral outwards.
     const TilePosition origin(cursor_.x - type.tileWidth() / 2, cursor_.y - type.tileHeight() / 2);
-    for (int r = 0; r <= 12 && !spot.isValid(); ++r) {
-      for (int dy = -r; dy <= r && !spot.isValid(); ++dy) {
-        for (int dx = -r; dx <= r; ++dx) {
-          if (std::max(std::abs(dx), std::abs(dy)) != r) continue;  // ring only
-          const TilePosition p(origin.x + dx, origin.y + dy);
-          if (p.isValid() && Broodwar->canBuildHere(p, type, builder)) {
-            spot = p;
-            break;
+    // With room for an add-on first, if it takes one.
+    for (int pass = type.canBuildAddon() ? 0 : 1; pass < 2 && !spot.isValid(); ++pass)
+      for (int r = 0; r <= 12 && !spot.isValid(); ++r) {
+        for (int dy = -r; dy <= r && !spot.isValid(); ++dy) {
+          for (int dx = -r; dx <= r; ++dx) {
+            if (std::max(std::abs(dx), std::abs(dy)) != r) continue;  // ring only
+            const TilePosition p(origin.x + dx, origin.y + dy);
+            if (p.isValid() && Broodwar->canBuildHere(p, type, builder) && (pass == 1 || addonRoom(p, type))) {
+              spot = p;
+              break;
+            }
           }
         }
       }
-    }
   }
   if (!spot.isValid()) {
     ctx_.audio.error();

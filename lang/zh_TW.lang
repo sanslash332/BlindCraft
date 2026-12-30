@@ -907,6 +907,19 @@ MOVE_SOUNDS_OWN=你指揮的單位：{0}
 MOVE_SOUNDS_ENEMY=在你的區域或相鄰區域移動的敵人：{0}
 MOVE_SOUNDS_VOLUME=音量：百分之{0}；按 Enter 切換到下一級
 
+# ---- landing and add-ons
+LANDING={0}正在區域 {1} 著陸
+LANDING_ADDON={0}正在區域 {1} 著陸，留有附加建築的空間
+LAND_NO_ROOM=這個區域沒有地方讓{0}著陸：{1}
+ADDON_WHY_EDGE=地圖邊緣
+ADDON_WHY_GROUND=懸崖或不能建造的地面
+ADDON_WHY_CREEP=蟲苔
+ADDON_WHY_UNIT={0}
+ADDON_BUSY={1}旁邊沒有空間建造{0}：它右邊有{2}擋著。它正在忙；等它忙完再試。
+ADDON_NOWHERE={1}旁邊沒有空間建造{0}：它右邊有{2}擋著，附近也沒有有空間的地方。
+ADDON_MOVING={1}旁邊沒有空間建造{0}：它右邊有{2}擋著。它會升空，降落到有空間的區域 {3}，然後建造。
+ADDON_GAVE_UP={1}沒能搬過去建造{0}
+
 # ---- names of units, abilities and upgrades
 tech.Archon_Warp=執政官合體
 tech.Burrowing=潛地

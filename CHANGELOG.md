@@ -2,6 +2,26 @@
 
 Release notes are taken from the section matching the tag.
 
+## v0.1.0-alpha.47
+
+- **Landing lifted Terran buildings works**: "Land" used to aim at the exact
+  middle of your square, so anything there made it fail. Now it picks the
+  best spot on the square: where the building took off from if that's on
+  it, onto its own unattached add-on, else a spot with room for an add-on,
+  nearest the middle. You hear "Factory 1 landing on square W6", or why
+  nothing on the square fits.
+- **Add-ons**: when there's no room for a Machine Shop (Control Tower,
+  ComSat Station...) on a building's right, BlindCraft says what's in the
+  way (a cliff, the map's edge, a Supply Depot, creep), lifts the building,
+  lands it nearby where there's room, and builds the add-on, as StarCraft
+  does when a sighted player places one elsewhere.
+- Factories, Starports, Command Centers and Science Facilities are now
+  placed with room for an add-on on their right where possible.
+- **Footsteps no longer drown out battles**: while units you command, or
+  enemies near your square, are fighting, footsteps and engines drop to a
+  third of their volume, and fighting units make no steps at all. The
+  standard movement-sound volume is also lower (40 instead of 60 percent).
+
 ## v0.1.0-alpha.46
 
 - **Quick layers** (contributed by sanslash332, PR #3): Alt+A, Alt+N, Alt+B

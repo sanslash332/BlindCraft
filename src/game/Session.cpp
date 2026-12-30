@@ -109,6 +109,7 @@ void Session::onFrame() {
   watchUnits();
   if (Broodwar->getFrameCount() % 2 == 0) movementSounds();
   if (!dropJobs_.empty() && Broodwar->getFrameCount() % 6 == 0) checkDropJobs();
+  if (!addonJobs_.empty() && Broodwar->getFrameCount() % 6 == 3) checkAddonJobs();
   if (ctx_.nowMs - lastTickMs_ >= 1000) {
     lastTickMs_ = ctx_.nowMs;
     tick();

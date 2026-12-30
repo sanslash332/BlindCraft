@@ -212,6 +212,31 @@ class Session {
   void helperMerge();
   void checkTransports();
 
+  // ---- landing and add-ons (Landing.cpp)
+  // Room to the right of a building at `p` for its add-on (true for types
+  // that take none).
+  bool addonRoom(BWAPI::TilePosition p, BWAPI::UnitType type) const;
+  // The best place for lifted `b` to land: on your square (Sound RTS) or
+  // near the cursor; back where it took off from, or onto its own add-on,
+  // else with room for an add-on, nearest the middle. Invalid (and why) if
+  // nowhere fits.
+  BWAPI::TilePosition landingSpot(BWAPI::Unit b, const std::set<BWAPI::TilePosition>& taken, std::string* why,
+                                  bool* withAddonRoom);
+  std::string addonBlocker(BWAPI::Unit b) const;  // what's in the add-on's way, in words
+  // No room for the add-on where `b` stands: it lifts, lands nearby where
+  // there is, then builds it.
+  void addonElsewhere(BWAPI::Unit b, BWAPI::UnitType addon);
+  struct AddonJob {
+    int building = 0;
+    BWAPI::UnitType addon;
+    BWAPI::TilePosition landAt;
+    int stage = 0;  // 0 lift, 1 land, 2 build
+    uint64_t sinceMs = 0, triedMs = 0;
+  };
+  std::vector<AddonJob> addonJobs_;
+  void checkAddonJobs();
+  std::map<int, BWAPI::TilePosition> liftedFrom_;  // building id -> where it took off
+
   // ---- getting units out of transports (Transports.cpp)
   // Where a passenger can stand if let out near `around`: walkable ground with
   // no building on it, nearest first within 10 tiles; Invalid if none.
