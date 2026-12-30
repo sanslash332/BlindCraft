@@ -31,7 +31,8 @@ void Session::readScreenText() {
                                    [this](const Chat& c) { return ctx_.nowMs - c.atMs > 3000; }),
                     recentChat_.end());
   const int n = static_cast<int>(lines.size());
-  if (ctx_.config.getBool("screen_text", true)) {
+  const bool speak = ctx_.config.getBool("screen_text", true);
+  {
     // StarCraft fills the lines in turn, so the one it fills next is the oldest.
     for (int i = 0; i < n; ++i) {
       const size_t at = static_cast<size_t>((next + i) % n);
@@ -42,7 +43,10 @@ void Session::readScreenText() {
       const bool chat = std::any_of(recentChat_.begin(), recentChat_.end(), [&line](const Chat& c) {
         return line.find(c.name) != std::string::npos && line.find(c.text) != std::string::npos;
       });
-      if (!chat) ctx_.sayText(line, false);
+      if (chat) continue;
+      // Matched to the mission's triggers even when not read out, for F9.
+      std::string say;
+      if (missionHeard(line, say) && speak) ctx_.sayText(say, false);
     }
   }
   screenText_ = std::move(lines);

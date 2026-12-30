@@ -11,6 +11,7 @@
 #include <fstream>
 
 #include "../core/Text.h"
+#include "../platform/Launcher.h"
 #include "../platform/Win.h"
 #include "Session.h"
 
@@ -149,6 +150,94 @@ void Session::watchUnits() {
     if (!watched_.count(u->getID())) watch(u);
 }
 
+// The units around your focus (the square, or near the cursor when zoomed in
+// or in classic controls) and who is fighting. `detail` lists them.
+std::string Session::focusReport(bool detail) {
+  Player me = Broodwar->self();
+  int x0, y0, x1, y1;
+  if (rts_ && !zoom_) {
+    x0 = squareX_ * squareSize();
+    y0 = squareY_ * squareSize();
+    x1 = x0 + squareSize() - 1;
+    y1 = y0 + squareSize() - 1;
+  } else {
+    x0 = cursor_.x - 6;
+    y0 = cursor_.y - 6;
+    x1 = cursor_.x + 6;
+    y1 = cursor_.y + 6;
+  }
+  int mine = 0, mineFighting = 0, foes = 0, foesFighting = 0;
+  std::string list;
+  int listed = 0;
+  for (Unit u : Broodwar->getUnitsInRectangle(Position(x0 * 32, y0 * 32), Position(x1 * 32 + 31, y1 * 32 + 31))) {
+    if (!u->exists() || ignoredType(u->getType()) || u->getType().isNeutral()) continue;
+    const bool fighting = u->isAttacking() || u->isAttackFrame() || u->isStartingAttack() || u->isUnderAttack();
+    const bool own = u->getPlayer() == me;
+    const bool foe = me && u->getPlayer() && u->getPlayer()->isEnemy(me);
+    if (own) {
+      ++mine;
+      mineFighting += fighting;
+    } else if (foe) {
+      ++foes;
+      foesFighting += fighting;
+    }
+    if (detail && listed < 30 && (own || foe)) {
+      ++listed;
+      list += "  " + std::string(own ? "yours " : "enemy ") + unitLabel(u) + ": " + u->getType().getName() + " at " +
+              tileText(u->getTilePosition()) + ", order " + u->getOrder().getName() +
+              (u->getOrderTarget() ? " on " + unitLabel(u->getOrderTarget()) : std::string()) + ", hp " +
+              std::to_string(u->getHitPoints()) + (u->isAttacking() ? ", attacking" : "") +
+              (u->isAttackFrame() ? ", firing" : "") + (u->isUnderAttack() ? ", under attack" : "") +
+              (u->getGroundWeaponCooldown() > 0 ? ", weapon cooling " + std::to_string(u->getGroundWeaponCooldown()) : "") +
+              (u->isVisible() ? "" : ", not visible") + "\n";
+    }
+  }
+  std::string s = "yours " + std::to_string(mine) + " (" + std::to_string(mineFighting) + " fighting), enemy " +
+                  std::to_string(foes) + " (" + std::to_string(foesFighting) + " fighting)";
+  if (detail) s += "\n" + list;
+  return s;
+}
+
+// Once a second: is StarCraft's screen where BlindCraft put it, is the game
+// the active window, and how the fighting around you goes. StarCraft only
+// plays battle sounds for what's on its screen, so these explain silences.
+void Session::watchSound() {
+  if (!Broodwar->isInGame()) return;
+  const Position sp = Broodwar->getScreenPosition();
+  if (cameraSet_.x >= 0 && (std::abs(sp.x - cameraSet_.x) > 64 || std::abs(sp.y - cameraSet_.y) > 64)) {
+    if (sp != cameraNoted_) {
+      cameraNoted_ = sp;
+      ctx_.note("camera", "StarCraft's screen is at tile " + tileText(TilePosition(sp)) + ", BlindCraft put it at " +
+                              tileText(TilePosition(cameraSet_)));
+    }
+  } else {
+    cameraNoted_ = Position(-1, -1);
+  }
+  const HWND fg = GetForegroundWindow();
+  const int active = fg && fg == findStarCraftWindow() ? 1 : 0;
+  if (active != foregroundNoted_) {
+    foregroundNoted_ = active;
+    wchar_t cls[128] = {};
+    if (fg) GetClassNameW(fg, cls, 127);
+    ctx_.note("window", active ? std::string("StarCraft is the active window")
+                               : "StarCraft is not the active window (active: " + narrow(cls) + ")");
+  }
+  const std::string fight = focusReport(false);
+  const bool changed = fight != fightNoted_;
+  if (changed && ctx_.nowMs - fightNotedMs_ >= 2000) {
+    // Quiet squares aren't worth a line each time a unit walks in.
+    auto quiet = [](const std::string& f) {
+      const std::string end = "(0 fighting)";
+      return f.empty() || (f.find("(0 fighting), enemy") != std::string::npos && f.size() >= end.size() &&
+                           f.compare(f.size() - end.size(), end.size(), end) == 0);
+    };
+    const bool wasQuiet = quiet(fightNoted_);
+    if (!(quiet(fight) && wasQuiet)) ctx_.note("focus", fight);
+    fightNoted_ = fight;
+    fightNotedMs_ = ctx_.nowMs;
+  }
+}
+
 void Session::writeReport() {
   std::string r = "BlindCraft " + std::string(BLINDCRAFT_VERSION) + " bug report\n";
   {
@@ -173,6 +262,15 @@ void Session::writeReport() {
     if (rts_) r += "Square " + squareName(squareX_, squareY_) + " (size " + std::to_string(squareSize()) + " tiles)\n";
     r += "Cursor tile " + tileReport(cursor_) + "\n";
     if (target_ && target_->exists()) r += "Tab target: " + unitLabel(target_) + ", " + unitState(target_) + "\n";
+    {
+      const Position sp = Broodwar->getScreenPosition();
+      const HWND fg = GetForegroundWindow();
+      r += "StarCraft's screen at tile " + tileText(TilePosition(sp)) + " (BlindCraft put it at " +
+           (cameraSet_.x >= 0 ? tileText(TilePosition(cameraSet_)) : std::string("nowhere yet")) + "), StarCraft " +
+           (fg && fg == findStarCraftWindow() ? "is" : "is not") + " the active window, game speed " +
+           std::to_string(speedIndex_) + "\n";
+      r += "Around you: " + focusReport(true);
+    }
     r += "\n== Who you command\n";
     const auto units = commandUnits();
     if (units.empty()) r += "Nobody\n";
@@ -206,6 +304,7 @@ void Session::writeReport() {
       r += "Move to " + j.where + ": " + std::to_string(j.units.size()) + " units, " +
            std::to_string((ctx_.nowMs - j.sinceMs) / 1000) + " s ago\n";
     if (dropJobs_.empty() && buildJobs_.empty() && moveJobs_.empty()) r += "Nothing\n";
+    r += "\n== The mission's triggers (that run for you)\n" + missionReport();
   } else {
     r += "Not in a game\n";
   }

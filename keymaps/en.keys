@@ -137,6 +137,7 @@ info.time = F3
 info.production = F4
 info.map = F9
 info.enemies = Shift+F9
+info.mission = Ctrl+F9
 settings.volume_up = Home
 settings.volume_down = End
 settings.faster = Ctrl+Equals

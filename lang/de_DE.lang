@@ -920,6 +920,40 @@ ADDON_NOWHERE=Kein Platz für {0} neben {1}: rechts davon ist {2} im Weg, und in
 ADDON_MOVING=Kein Platz für {0} neben {1}: rechts davon ist {2} im Weg. Es hebt ab, landet auf Quadrat {3}, wo Platz ist, und baut es dann.
 ADDON_GAVE_UP={1} konnte nicht umziehen, um {0} zu bauen
 
+# ---- what the mission waits for (F9, Ctrl+F9)
+MISSION_WAITING=Nächster Schritt: {0}.
+MISSION_TO_WIN=Zum Sieg: {0}.
+MISSION_BY_ITSELF=Die Mission geht von selbst weiter; noch gibt es nichts zu tun.
+MISSION_UNKNOWN=BlindCraft kann nicht sagen, worauf die Mission wartet.
+MISSION_NO_SCRIPT=BlindCraft konnte die Auslöser dieser Mission nicht lesen.
+KB_MISSION=Worauf die Mission wartet
+W_AND={0}, und {1}
+W_WHO={0}: {1}
+W_WHO_FOES=deine Feinde
+W_WHO_ALLIES=deine Verbündeten
+W_UNIT=Einheit(en)
+W_BUILDING=Gebäude
+W_FACTORY=Produktionsgebäude
+CMP_AT_LEAST=mindestens {0}
+CMP_AT_MOST=höchstens {0}
+CMP_EXACTLY=genau {0}
+W_SQUARE=Quadrat {0}
+W_ANYWHERE=überall
+W_PLACE={0}, {1}
+W_DONE=(erledigt)
+W_NOW=(jetzt {0})
+W_COMMAND={0} haben
+W_BRING={0} nach {1} bringen
+W_ACCUMULATE={0} {1} sammeln
+W_ORE=Mineralien
+W_GAS=Gas
+W_ORE_GAS=Mineralien und Gas zusammen
+W_KILL={0} töten
+W_TIME=noch {0} warten
+W_TIMER=bis der Countdown {0} erreicht (jetzt {1})
+W_OPPONENTS=noch {0} Gegner übrig haben
+W_OTHER=eine Bedingung, die BlindCraft nicht beschreiben kann ({0})
+
 # ---- names of units, abilities and upgrades
 plural.Protoss_Arbiter=Arbiter
 plural.Protoss_Arbiter_Tribunal=Arbitertribunale

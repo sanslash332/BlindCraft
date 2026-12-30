@@ -13,6 +13,7 @@
 
 #include "../core/EventBatcher.h"
 #include "../core/KeyMap.h"
+#include "../core/Triggers.h"
 #include "Context.h"
 #include "Describe.h"
 #include "Menu.h"
@@ -50,6 +51,26 @@ class Session {
   void selectKey(const KeyEvent& k);
   void help();
   void setMode(Mode m);
+
+  // ---- what the mission waits for (Mission.cpp)
+  void loadMission();
+  int missionPlayer() const;
+  bool missionHeard(const std::string& line, std::string& say);
+  std::string missionUnits(uint16_t unit, uint32_t n) const;
+  std::string missionCompare(uint8_t comparison, const std::string& what) const;
+  int missionCount(BWAPI::Player p, uint16_t unit, const MapLocation* in) const;
+  std::string missionCondition(const TrigCondition& c, BWAPI::TilePosition& go) const;
+  std::string missionWaiting(BWAPI::TilePosition* go);
+  void speakMissionWaiting();
+  std::string missionReport();
+  MissionScript mission_;
+  std::string missionSource_;
+  std::vector<std::string> missionKeys_;  // each trigger's texts, as match keys
+  std::vector<bool> missionSeen_;         // triggers whose text StarCraft showed
+  int missionLast_ = -1;
+  std::string joinedKey_;                 // the whole message just said
+  uint64_t joinUntilMs_ = 0;
+  std::vector<std::pair<std::string, uint64_t>> recentLines_;
 
   // ---- cursor & navigation (Navigation.cpp)
   void moveCursor(int dx, int dy, int step);
@@ -282,6 +303,15 @@ class Session {
   mutable std::map<int, uint64_t> watched_;  // unit id -> watch until (ms)
   std::map<int, std::string> watchState_;    // unit id -> its last noted state
   int lastWatchFrame_ = -1;
+  // Where the game's sound comes from: the camera, the game window, the
+  // fighting around you. Noted in the journal when it changes.
+  void watchSound();
+  std::string focusReport(bool detail);
+  BWAPI::Position cameraSet_{-1, -1};      // where followCamera last put the screen
+  BWAPI::Position cameraNoted_{-1, -1};    // last unexpected screen position noted
+  int foregroundNoted_ = -1;               // 1 StarCraft active, 0 not, -1 unknown
+  std::string fightNoted_;
+  uint64_t fightNotedMs_ = 0;
 
   // ---- StarCraft's own sounds for BlindCraft's cues (GameSounds.cpp)
   void loadCueSounds();

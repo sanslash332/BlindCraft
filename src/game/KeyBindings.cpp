@@ -164,6 +164,7 @@ std::vector<Session::Binding> Session::rtsBindings() const {
   add(4, "info.production", t("KB_PRODUCTION"), "F4");
   add(4, "info.map", t("KB_MAP_INFO"), "F9");
   add(4, "info.enemies", t("KB_ENEMIES"), "Shift+F9");
+  add(4, "info.mission", t("KB_MISSION"), "Ctrl+F9");
   // 5: settings
   add(5, "settings.volume_up", t("KB_VOLUME_UP"), "Home");
   add(5, "settings.volume_down", t("KB_VOLUME_DOWN"), "End");

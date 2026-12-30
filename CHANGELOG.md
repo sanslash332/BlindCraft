@@ -4,6 +4,21 @@ Release notes are taken from the section matching the tag.
 
 ## v0.1.0-alpha.47
 
+- **What the mission is waiting for**: BlindCraft now reads a mission's
+  triggers from the map (the campaigns included) and works out the next
+  step from the text StarCraft just showed. Ctrl+F9 says it, in words that
+  don't need the mouse: "Next step: bring 1 SCV to Minerals, square g8
+  (now 0)". It's also on the F9 page, under the objectives, where Enter
+  takes you to the place it names. Where the mission only goes on by
+  itself, BlindCraft says so.
+- Messages StarCraft shows over several lines ("TIP", "After receiving a
+  transmission...") are read as one, once.
+- Bug reports (Ctrl+Shift+F2) now list the mission's triggers, where
+  StarCraft's screen is compared with where BlindCraft put it, whether
+  StarCraft is the active window, and who is fighting around you; the
+  journal notes when any of that changes. This is to find out why battle
+  sounds go quiet on the square you moved to.
+
 - **Landing lifted Terran buildings works**: "Land" used to aim at the exact
   middle of your square, so anything there made it fail. Now it picks the
   best spot on the square: where the building took off from if that's on
@@ -17,7 +32,7 @@ Release notes are taken from the section matching the tag.
   does when a sighted player places one elsewhere.
 - Factories, Starports, Command Centers and Science Facilities are now
   placed with room for an add-on on their right where possible.
-- **Footsteps no longer drown out battles**: while units you command, or
+- **Footsteps step back in fights**: while units you command, or
   enemies near your square, are fighting, footsteps and engines drop to a
   third of their volume, and fighting units make no steps at all. The
   standard movement-sound volume is also lower (40 instead of 60 percent).

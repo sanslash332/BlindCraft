@@ -877,6 +877,7 @@ bool Session::rtsKey(const KeyEvent& k) {
     case VK_F6: ctx_.speech.repeatLast(); return true;
     case VK_F9:  // like SoundRTS's F9 (objectives): what this game is about
       if (shift) speakEnemies();
+      else if (ctrl) speakMissionWaiting();
       else openMapInfo();
       return true;
     case VK_PAUSE: togglePause(); return true;

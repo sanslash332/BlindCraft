@@ -920,6 +920,40 @@ ADDON_NOWHERE={1} 옆에 {0}을(를) 지을 자리가 없습니다: 오른쪽에
 ADDON_MOVING={1} 옆에 {0}을(를) 지을 자리가 없습니다: 오른쪽에 {2}이(가) 있습니다. 이륙해서 자리가 있는 {3} 구역에 착륙한 뒤 짓습니다.
 ADDON_GAVE_UP={1}이(가) {0}을(를) 짓기 위해 옮기지 못했습니다
 
+# ---- what the mission waits for (F9, Ctrl+F9)
+MISSION_WAITING=다음 단계: {0}.
+MISSION_TO_WIN=승리 조건: {0}.
+MISSION_BY_ITSELF=미션이 알아서 진행됩니다. 아직 할 일이 없습니다.
+MISSION_UNKNOWN=BlindCraft가 미션이 무엇을 기다리는지 알 수 없습니다.
+MISSION_NO_SCRIPT=BlindCraft가 이 미션의 트리거를 읽지 못했습니다.
+KB_MISSION=미션이 기다리는 것
+W_AND={0}, 그리고 {1}
+W_WHO={0}: {1}
+W_WHO_FOES=적
+W_WHO_ALLIES=동맹
+W_UNIT=유닛
+W_BUILDING=건물
+W_FACTORY=생산 건물
+CMP_AT_LEAST=최소 {0}
+CMP_AT_MOST=최대 {0}
+CMP_EXACTLY=정확히 {0}
+W_SQUARE={0} 구역
+W_ANYWHERE=아무 곳
+W_PLACE={0}, {1}
+W_DONE=(완료)
+W_NOW=(현재 {0})
+W_COMMAND={0} 보유
+W_BRING={0}을(를) {1}(으)로 데려가기
+W_ACCUMULATE={1} {0} 모으기
+W_ORE=미네랄
+W_GAS=가스
+W_ORE_GAS=미네랄과 가스 합계
+W_KILL={0} 처치
+W_TIME={0} 더 기다리기
+W_TIMER=카운트다운이 {0}이(가) 될 때까지 (현재 {1})
+W_OPPONENTS=남은 상대 {0}
+W_OTHER=BlindCraft가 설명할 수 없는 조건 ({0})
+
 # ---- names of units, abilities and upgrades
 tech.Archon_Warp=아칸 합체
 tech.Burrowing=버로우

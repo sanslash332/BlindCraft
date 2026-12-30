@@ -1317,6 +1317,40 @@ ADDON_NOWHERE=No hay espacio para un {0} junto a {1}: {2} estorba a su derecha, 
 ADDON_MOVING=No hay espacio para un {0} junto a {1}: {2} estorba a su derecha. Despega, aterriza en el cuadro {3} donde hay espacio y luego lo construye.
 ADDON_GAVE_UP={1} no pudo moverse para construir su {0}
 
+# ---- what the mission waits for (F9, Ctrl+F9)
+MISSION_WAITING=Siguiente paso: {0}.
+MISSION_TO_WIN=Para ganar: {0}.
+MISSION_BY_ITSELF=La misión sigue sola; aún no tienes nada que hacer.
+MISSION_UNKNOWN=BlindCraft no sabe qué espera la misión.
+MISSION_NO_SCRIPT=BlindCraft no pudo leer los disparadores de esta misión.
+KB_MISSION=Qué espera la misión
+W_AND={0}, y {1}
+W_WHO={0}: {1}
+W_WHO_FOES=tus enemigos
+W_WHO_ALLIES=tus aliados
+W_UNIT=unidad(es)
+W_BUILDING=edificio(s)
+W_FACTORY=edificio(s) de producción
+CMP_AT_LEAST=al menos {0}
+CMP_AT_MOST=como mucho {0}
+CMP_EXACTLY=exactamente {0}
+W_SQUARE=cuadro {0}
+W_ANYWHERE=en cualquier parte
+W_PLACE={0}, {1}
+W_DONE=(hecho)
+W_NOW=(ahora {0})
+W_COMMAND=tener {0}
+W_BRING=llevar {0} a {1}
+W_ACCUMULATE=reunir {0} de {1}
+W_ORE=minerales
+W_GAS=gas
+W_ORE_GAS=minerales y gas en total
+W_KILL=matar {0}
+W_TIME=esperar {0} más
+W_TIMER=que la cuenta atrás llegue a {0} (ahora {1})
+W_OPPONENTS=que queden {0} oponentes
+W_OTHER=una condición que BlindCraft no sabe describir ({0})
+
 # ---- subcapas de atajos rápidos
 QUICK_LAYER_ACTIONS=Acciones
 QUICK_LAYER_PRODUCE=Entrenar

@@ -49,6 +49,7 @@ void Session::onStart() {
   Broodwar->enableFlag(Flag::UserInput);
   mapW_ = Broodwar->mapWidth();
   mapH_ = Broodwar->mapHeight();
+  loadMission();
   Player me = Broodwar->self();
 
   std::string line = ctx_.t("GAME_START", {Broodwar->mapName()});
@@ -107,6 +108,7 @@ void Session::onEnd(bool isWinner) {
 void Session::onFrame() {
   if (rts_) followGroup();
   watchUnits();
+  if (Broodwar->getFrameCount() % 24 == 11) watchSound();
   if (Broodwar->getFrameCount() % 2 == 0) movementSounds();
   if (!dropJobs_.empty() && Broodwar->getFrameCount() % 6 == 0) checkDropJobs();
   if (!addonJobs_.empty() && Broodwar->getFrameCount() % 6 == 3) checkAddonJobs();

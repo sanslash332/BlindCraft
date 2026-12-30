@@ -172,6 +172,24 @@ void Session::openMapInfo() {
     }
     page.items.push_back({page.items.empty() ? ctx_.t("MAP_OBJECTIVES", {line}) : line, nullptr});
   }
+  // The next step, from the map's triggers; Enter goes where it's needed.
+  if (!mission_.empty()) {
+    TilePosition go;
+    std::string waiting = missionWaiting(&go);
+    if (!go.isValid()) {
+      page.items.push_back({waiting, nullptr});
+    } else {
+      page.items.push_back({waiting + " " + ctx_.t("MAIN_ENTER_GOES"), [this, go] {
+        target_ = nullptr;
+        if (rts_) {
+          zoom_ = false;
+          setSquare(go.x / squareSize(), go.y / squareSize(), true);
+        } else {
+          setCursor(go, true, true);
+        }
+      }});
+    }
+  }
   for (size_t i = 0; i < mapInfo_.size(); ++i) {
     const TilePosition go = i < mapInfoGo_.size() ? mapInfoGo_[i] : TilePositions::Invalid;
     if (!go.isValid()) {

@@ -920,6 +920,40 @@ ADDON_NOWHERE=Нет места для пристройки {0} рядом с: {
 ADDON_MOVING=Нет места для пристройки {0} рядом с: {1}. Справа мешает: {2}. Здание взлетает, садится в квадрате {3}, где есть место, и строит её.
 ADDON_GAVE_UP={1} не смог переместиться, чтобы построить: {0}
 
+# ---- what the mission waits for (F9, Ctrl+F9)
+MISSION_WAITING=Следующий шаг: {0}.
+MISSION_TO_WIN=Для победы: {0}.
+MISSION_BY_ITSELF=Миссия идёт сама; пока делать ничего не нужно.
+MISSION_UNKNOWN=BlindCraft не может сказать, чего ждёт миссия.
+MISSION_NO_SCRIPT=BlindCraft не смог прочитать триггеры этой миссии.
+KB_MISSION=Чего ждёт миссия
+W_AND={0}, и {1}
+W_WHO={0}: {1}
+W_WHO_FOES=ваши враги
+W_WHO_ALLIES=ваши союзники
+W_UNIT=единиц
+W_BUILDING=зданий
+W_FACTORY=производственных зданий
+CMP_AT_LEAST=не менее {0}
+CMP_AT_MOST=не более {0}
+CMP_EXACTLY=ровно {0}
+W_SQUARE=квадрат {0}
+W_ANYWHERE=где угодно
+W_PLACE={0}, {1}
+W_DONE=(готово)
+W_NOW=(сейчас {0})
+W_COMMAND=иметь {0}
+W_BRING=привести {0} в: {1}
+W_ACCUMULATE=собрать {0}: {1}
+W_ORE=минералы
+W_GAS=газ
+W_ORE_GAS=минералы и газ вместе
+W_KILL=убить {0}
+W_TIME=подождать ещё {0}
+W_TIMER=пока таймер не дойдёт до {0} (сейчас {1})
+W_OPPONENTS=оставить {0} противников
+W_OTHER=условие, которое BlindCraft не умеет описать ({0})
+
 # ---- names of units, abilities and upgrades
 plural.Protoss_Arbiter=Арбитров
 plural.Protoss_Arbiter_Tribunal=Трибуналов арбитров

@@ -325,6 +325,7 @@ work in single player.
 | F4 | What's in production, idle production buildings |
 | F9 | About this map: size, start locations, your base, the ways into your main base (each ramp's width, direction and square; Enter on one goes there), whether the ground is all connected or split into islands, high and low ground, the nearest bases to expand to (Enter goes there), and the map author's own description. One sentence per line: arrows to read, Escape to close. Also in the game menu. |
 | Shift+F9 | Enemies seen |
+| Ctrl+F9 | What the mission is waiting for: the next step's conditions, read from the map's triggers and worked out from the text StarCraft last showed ("Next step: have 3 Supply Depots (now 1)"). Also on the F9 page under the objectives, where Enter goes to the place it names. |
 | F1 | Help |
 | F2 / F6 | Repeat the last message |
 | F5 / Shift+F2 | Previous messages |

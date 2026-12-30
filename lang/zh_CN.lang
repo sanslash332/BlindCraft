@@ -920,6 +920,40 @@ ADDON_NOWHERE={1}旁边没有空间建造{0}：它右边有{2}挡着，附近也
 ADDON_MOVING={1}旁边没有空间建造{0}：它右边有{2}挡着。它会升空，降落到有空间的区域 {3}，然后建造。
 ADDON_GAVE_UP={1}没能搬过去建造{0}
 
+# ---- what the mission waits for (F9, Ctrl+F9)
+MISSION_WAITING=下一步：{0}。
+MISSION_TO_WIN=获胜条件：{0}。
+MISSION_BY_ITSELF=任务会自己继续；你暂时不需要做什么。
+MISSION_UNKNOWN=BlindCraft 无法判断任务在等什么。
+MISSION_NO_SCRIPT=BlindCraft 无法读取这个任务的触发器。
+KB_MISSION=任务在等什么
+W_AND={0}，以及{1}
+W_WHO={0}：{1}
+W_WHO_FOES=你的敌人
+W_WHO_ALLIES=你的盟友
+W_UNIT=单位
+W_BUILDING=建筑
+W_FACTORY=生产建筑
+CMP_AT_LEAST=至少{0}
+CMP_AT_MOST=至多{0}
+CMP_EXACTLY=正好{0}
+W_SQUARE=区域 {0}
+W_ANYWHERE=任何地方
+W_PLACE={0}，{1}
+W_DONE=（已完成）
+W_NOW=（目前 {0}）
+W_COMMAND=拥有{0}
+W_BRING=把{0}带到{1}
+W_ACCUMULATE=采集{0}{1}
+W_ORE=矿物
+W_GAS=瓦斯
+W_ORE_GAS=矿物和瓦斯合计
+W_KILL=消灭{0}
+W_TIME=再等{0}
+W_TIMER=倒计时到{0}（目前 {1}）
+W_OPPONENTS=剩下{0}个对手
+W_OTHER=BlindCraft 无法描述的条件（{0}）
+
 # ---- names of units, abilities and upgrades
 tech.Archon_Warp=执政官合体
 tech.Burrowing=潜地

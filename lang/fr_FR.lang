@@ -920,6 +920,40 @@ ADDON_NOWHERE=Pas de place pour {0} à côté de {1} : {2} gêne à sa droite, e
 ADDON_MOVING=Pas de place pour {0} à côté de {1} : {2} gêne à sa droite. Il décolle, atterrit sur le carré {3} où il y a de la place, puis le construit.
 ADDON_GAVE_UP={1} n'a pas pu se déplacer pour construire son {0}
 
+# ---- what the mission waits for (F9, Ctrl+F9)
+MISSION_WAITING=Étape suivante : {0}.
+MISSION_TO_WIN=Pour gagner : {0}.
+MISSION_BY_ITSELF=La mission continue d'elle-même ; rien à faire pour l'instant.
+MISSION_UNKNOWN=BlindCraft ne sait pas ce qu'attend la mission.
+MISSION_NO_SCRIPT=BlindCraft n'a pas pu lire les déclencheurs de cette mission.
+KB_MISSION=Ce qu'attend la mission
+W_AND={0}, et {1}
+W_WHO={0} : {1}
+W_WHO_FOES=vos ennemis
+W_WHO_ALLIES=vos alliés
+W_UNIT=unité(s)
+W_BUILDING=bâtiment(s)
+W_FACTORY=bâtiment(s) de production
+CMP_AT_LEAST=au moins {0}
+CMP_AT_MOST=au plus {0}
+CMP_EXACTLY=exactement {0}
+W_SQUARE=carré {0}
+W_ANYWHERE=n'importe où
+W_PLACE={0}, {1}
+W_DONE=(fait)
+W_NOW=(actuellement {0})
+W_COMMAND=avoir {0}
+W_BRING=amener {0} à {1}
+W_ACCUMULATE=récolter {0} {1}
+W_ORE=minerai
+W_GAS=gaz
+W_ORE_GAS=minerai et gaz ensemble
+W_KILL=tuer {0}
+W_TIME=attendre encore {0}
+W_TIMER=que le compte à rebours atteigne {0} (actuellement {1})
+W_OPPONENTS=qu'il reste {0} adversaires
+W_OTHER=une condition que BlindCraft ne sait pas décrire ({0})
+
 # ---- names of units, abilities and upgrades
 plural.Protoss_Arbiter=Arbitres
 plural.Protoss_Arbiter_Tribunal=Tribunaux des arbitres

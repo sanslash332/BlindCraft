@@ -39,6 +39,7 @@ add_library(blindcraft_core STATIC
   src/core/IsoImage.cpp
   src/core/Lang.cpp
   src/core/MoveSound.cpp
+  src/core/Triggers.cpp
   src/core/Names.cpp
   src/core/Sonify.cpp
   src/core/Text.cpp)
@@ -152,6 +153,7 @@ add_executable(BlindCraft
   src/game/Helpers.cpp
   src/game/KeyBindings.cpp
   src/game/Landing.cpp
+  src/game/Mission.cpp
   src/game/MapInfo.cpp
   src/game/Movement.cpp
   src/game/QuickCommands.cpp

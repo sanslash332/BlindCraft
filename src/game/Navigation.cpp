@@ -29,6 +29,7 @@ void Session::followCamera() {
   x = std::max(0, std::min(x, mapW_ * 32 - 640));
   y = std::max(0, std::min(y, mapH_ * 32 - 400));
   Broodwar->setScreenPosition(x, y);
+  cameraSet_ = Position(x, y);
 }
 
 void Session::setCursor(TilePosition p, bool speak, bool sound) {

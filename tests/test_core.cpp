@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "core/ChkInfo.h"
+#include "core/Triggers.h"
 #include "core/CmdLine.h"
 #include "core/Config.h"
 #include "core/Direction.h"
@@ -1188,6 +1189,69 @@ void testKeyOverrides() {
   CHECK(KeyMap::userFileHeader("English").find("for English") != std::string::npos);
 }
 
+// A small scenario.chk with one trigger: "when you have 3 Supply Depots and
+// switch 5 is set, show this text and win".
+static void testTriggers() {
+  auto le32 = [](std::string& d, uint32_t v) {
+    for (int i = 0; i < 4; ++i) d.push_back(static_cast<char>((v >> (8 * i)) & 0xFF));
+  };
+  auto section = [&](const char* tag, const std::string& body) {
+    std::string d(tag, 4);
+    le32(d, static_cast<uint32_t>(body.size()));
+    return d + body;
+  };
+  // STR: 2 strings; offsets after the 2-byte count and 2 offsets.
+  std::string str;
+  const std::string s1 = "Mine\x04rals", s2 = "TIP\r\nAfter receiving a transmission";
+  str.push_back(2);
+  str.push_back(0);
+  const uint16_t o1 = 6, o2 = static_cast<uint16_t>(6 + s1.size() + 1);
+  str.push_back(static_cast<char>(o1)); str.push_back(0);
+  str.push_back(static_cast<char>(o2)); str.push_back(0);
+  str += s1 + '\0' + s2 + '\0';
+  std::string mrgn;
+  le32(mrgn, 64); le32(mrgn, 96); le32(mrgn, 128); le32(mrgn, 160);
+  mrgn.push_back(1); mrgn.push_back(0); mrgn.push_back(0); mrgn.push_back(0);
+  std::string forc(8, '\0');
+  forc[1] = 2;
+  std::string trig(2400, '\0');
+  auto put32 = [&](size_t at, uint32_t v) { for (int i = 0; i < 4; ++i) trig[at + i] = static_cast<char>((v >> (8 * i)) & 0xFF); };
+  // condition 0: Command, current player, 3 Supply Depots (unit 109), at least
+  put32(4, 13); put32(8, 3); trig[12] = 109; trig[14] = 0; trig[15] = 2;
+  // condition 1: switch 5 set
+  trig[20 + 14] = 2; trig[20 + 15] = 11; trig[20 + 16] = 5;
+  // condition 2: disabled Never (skipped)
+  trig[40 + 15] = 23; trig[40 + 17] = 0x02;
+  // action 0: display text string 2; action 1: victory
+  put32(320 + 4, 2); trig[320 + 26] = 9;
+  trig[352 + 26] = 1;
+  trig[2372 + 18 + 2] = 1;  // runs for force 3
+  const std::string chk = section("VER ", std::string("\xCD\x00", 2)) + section("STR ", str) +
+                          section("MRGN", mrgn) + section("FORC", forc) + section("TRIG", trig) +
+                          section("TRIG", std::string(10, '\0'));  // a stray piece: ignored
+  const bc::MissionScript m = bc::parseMissionScript(chk);
+  CHECK(m.triggers.size() == 1);
+  if (m.triggers.size() != 1) return;
+  const bc::Trigger& t = m.triggers[0];
+  CHECK(t.conditions.size() == 2);
+  CHECK(t.conditions[0].type == bc::CondType::Command && t.conditions[0].unit == 109 && t.conditions[0].number == 3);
+  CHECK(t.conditions[1].type == bc::CondType::Switch && t.conditions[1].resource == 5);
+  CHECK(t.actions.size() == 2 && t.actions[0].type == bc::ActType::DisplayText && t.actions[1].type == bc::ActType::Victory);
+  CHECK(m.runsFor(t, 1) && !m.runsFor(t, 0) && !m.runsFor(t, 12) && !m.runsFor(t, -1));
+  CHECK(m.groupHas(bc::PlayerGroup::CurrentPlayer, 0) && m.groupHas(1, 1) && !m.groupHas(2, 1));
+  CHECK(m.groupHas(bc::PlayerGroup::Force1 + 2, 1) && !m.groupHas(bc::PlayerGroup::Force1, 1));
+  CHECK(m.locations.size() == 1 && m.locations[0].left == 64 && m.locations[0].bottom == 160 && m.locations[0].name == 1);
+  CHECK(m.string(2) == s2 && m.string(1) == s1 && m.string(0).empty() && m.string(3).empty());
+  CHECK(bc::matchKey("TIP\nAfter, receiving!") == "tipafterreceiving");
+  CHECK(bc::matchKey(m.string(2)).find(bc::matchKey("after receiving a")) != std::string::npos);
+  CHECK(std::string(bc::condTypeName(250)) == "Unknown" && std::string(bc::actTypeName(1)) == "Victory");
+  // Truncated and garbage input must not crash or read past the end.
+  for (size_t cut = 0; cut < chk.size(); cut += 97) (void)bc::parseMissionScript(chk.substr(0, cut));
+  bc::MissionScript bad;
+  bad.str = std::string("\xFF\xFF\xF0\xFF", 4);
+  CHECK(bad.string(1).empty() && bad.string(65535).empty());
+}
+
 int main() {
   testText();
   testLang();
@@ -1199,6 +1263,7 @@ int main() {
   testSonify();
   testIso();
   testChk();
+  testTriggers();
   testIni();
   testCrc32();
   testStarKey();

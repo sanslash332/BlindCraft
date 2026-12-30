@@ -920,6 +920,40 @@ ADDON_NOWHERE={1} の隣に {0} を建てる場所がありません: 右側に 
 ADDON_MOVING={1} の隣に {0} を建てる場所がありません: 右側に {2} があります。浮上して場所のある区画 {3} に着陸し、それから建てます。
 ADDON_GAVE_UP={1} は {0} を建てるために移動できませんでした
 
+# ---- what the mission waits for (F9, Ctrl+F9)
+MISSION_WAITING=次のステップ: {0}。
+MISSION_TO_WIN=勝利条件: {0}。
+MISSION_BY_ITSELF=ミッションは自動で進みます。今はすることはありません。
+MISSION_UNKNOWN=BlindCraft にはミッションが何を待っているかわかりません。
+MISSION_NO_SCRIPT=BlindCraft はこのミッションのトリガーを読めませんでした。
+KB_MISSION=ミッションが待っていること
+W_AND={0}、そして {1}
+W_WHO={0}: {1}
+W_WHO_FOES=敵
+W_WHO_ALLIES=味方
+W_UNIT=ユニット
+W_BUILDING=建物
+W_FACTORY=生産建物
+CMP_AT_LEAST={0} 以上
+CMP_AT_MOST={0} 以下
+CMP_EXACTLY=ちょうど {0}
+W_SQUARE=区画 {0}
+W_ANYWHERE=どこでも
+W_PLACE={0}、{1}
+W_DONE=（完了）
+W_NOW=（現在 {0}）
+W_COMMAND={0} を持つ
+W_BRING={0} を {1} へ連れて行く
+W_ACCUMULATE={1} を {0} 集める
+W_ORE=ミネラル
+W_GAS=ガス
+W_ORE_GAS=ミネラルとガスの合計
+W_KILL={0} を倒す
+W_TIME=あと {0} 待つ
+W_TIMER=カウントダウンが {0} になるまで（現在 {1}）
+W_OPPONENTS=残りの相手を {0} にする
+W_OTHER=BlindCraft が説明できない条件（{0}）
+
 # ---- names of units, abilities and upgrades
 tech.Archon_Warp=アルコン合体
 tech.Burrowing=バロウ
