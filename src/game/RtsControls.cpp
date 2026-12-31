@@ -348,7 +348,8 @@ void Session::controlOne(int dir, const std::string& key, const UnitPred& pred, 
   std::vector<Unit> list;
   const auto inSquare = local ? squareUnits(squareX_, squareY_) : std::vector<Unit>();
   for (Unit u : me->getUnits()) {
-    if (!u->exists() || isClutter(u->getType()) || !pred(u)) continue;
+    // Units inside a transport or Bunker take no orders: you command it.
+    if (!u->exists() || u->isLoaded() || isClutter(u->getType()) || !pred(u)) continue;
     if (local && std::find(inSquare.begin(), inSquare.end(), u) == inSquare.end()) continue;
     list.push_back(u);
   }
@@ -502,10 +503,25 @@ void Session::cycleOrder(int dir) {
     ctx_.say(selection_.empty() ? "NO_UNITS_SELECTED" : "NO_ORDERS");
     return;
   }
-  size_t i = 0;
-  auto it = std::find_if(orders.begin(), orders.end(), [&](const MenuItem& o) { return orderName(o.label) == orderKey_; });
-  if (it == orders.end()) i = dir > 0 ? 0 : orders.size() - 1;
-  else i = (static_cast<size_t>(it - orders.begin()) + orders.size() + static_cast<size_t>(dir)) % orders.size();
+  // Where we are: the order chosen last, at the place it was if it's still
+  // there (two orders may share a name), else wherever it is now.
+  const size_t n = orders.size();
+  size_t at = n;
+  if (!orderKey_.empty()) {
+    if (orderIndex_ < n && orderName(orders[orderIndex_].label) == orderKey_) {
+      at = orderIndex_;
+    } else {
+      for (size_t j = 0; j < n && at == n; ++j)
+        if (orderName(orders[j].label) == orderKey_) at = j;
+    }
+  }
+  const size_t i = at == n ? (dir > 0 ? 0 : n - 1) : (dir > 0 ? (at + 1) % n : (at + n - 1) % n);
+  orderIndex_ = i;
+  // For bug reports: the list A goes through, and where it went.
+  std::string names;
+  for (size_t j = 0; j < n && j < 40; ++j) names += (j ? " | " : "") + orderName(orders[j].label);
+  ctx_.note("orders", std::to_string(i + 1) + " of " + std::to_string(n) + " (from " +
+                          (at == n ? std::string("none") : std::to_string(at + 1)) + "): " + names);
   announceSelectedOrder(orders[i]);
 }
 

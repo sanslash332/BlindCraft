@@ -798,6 +798,7 @@ KB_SOUNDS=Звуки BlindCraft вкл или выкл
 STATUS_IN=в: {0}
 STATUS_LOADED=в транспорте
 ACTION_UNLOAD_FROM=Высадить из: {0}
+ACTION_UNLOAD_ONE=Высадить: {0}
 UNLOADING=Высадка: {0}
 ACTION_LOAD_HERE=Погрузить всех ваших юнитов в этом квадрате (при приближении: в этой клетке)
 ACTION_UNLOAD_THERE=Долететь до этого квадрата или цели и высадить там всех

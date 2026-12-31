@@ -234,26 +234,25 @@ Menu Session::actionMenu(const std::vector<Unit>& units) {
   // ---- page 1: orders that apply to the whole selection
   MenuPage orders{ctx_.t("PAGE_ORDERS"), {}};
   auto any = [&](auto pred) { return std::any_of(units.begin(), units.end(), pred); };
-  // Units inside a Bunker or transport: let them out (the transport does it).
-  std::map<Unit, int> inside;
-  for (Unit u : units)
-    if (u->isLoaded() && u->getTransport()) ++inside[u->getTransport()];
-  for (const auto& in : inside) {
-    Unit t = in.first;
-    orders.items.push_back({ctx_.t("ACTION_UNLOAD_FROM", {unitName(t)}),
-                            [this, units, t] {
-                              // Out onto open ground near the transport (a flyer over a
-                              // cliff or water moves to the nearest), followed up till out.
-                              int n = 0;
-                              for (Unit u : units)
-                                if (u->exists() && u->isLoaded() && u->getTransport() == t &&
-                                    dropOff(u, t->getPosition(), Then::Nothing))
-                                  ++n;
-                              if (n == 0) return;  // dropOff said why
-                              voiceYes();
-                              ctx_.say("UNLOADING", {arg(n)});
-                            },
-                            false, "act.unload_from", QuickLayer::Actions, true});
+  // A transport's passengers (they take no orders themselves): one item
+  // each to let that one out, onto open ground near the transport (a flyer
+  // over a cliff or water moves to the nearest), followed up till out.
+  for (Unit t : units) {
+    if (t->getType().spaceProvided() == 0) continue;
+    int listed = 0;
+    for (Unit p : t->getLoadedUnits()) {
+      if (!p || !p->exists() || ++listed > 8) continue;
+      orders.items.push_back({ctx_.t("ACTION_UNLOAD_ONE", {unitName(p)}), [this, t, p] {
+                                if (!t->exists() || !p->exists() || !p->isLoaded() || p->getTransport() != t) {
+                                  reportResult(false, "");
+                                  return;
+                                }
+                                if (!dropOff(p, t->getPosition(), Then::Nothing)) return;  // dropOff said why
+                                voiceYes();
+                                ctx_.say("UNLOADING", {unitName(p)});
+                              },
+                              false, "act.unload_from", QuickLayer::Actions, true});
+    }
   }
   const bool mobile = any([](Unit u) { return !u->getType().isBuilding() || u->isLifted(); });
   if (mobile) {

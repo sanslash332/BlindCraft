@@ -798,6 +798,7 @@ KB_SOUNDS=Dźwięki BlindCraft włącz lub wyłącz
 STATUS_IN=w: {0}
 STATUS_LOADED=w transportowcu
 ACTION_UNLOAD_FROM=Wyładuj z: {0}
+ACTION_UNLOAD_ONE=Wysadź: {0}
 UNLOADING=Wyładunek: {0}
 ACTION_LOAD_HERE=Załaduj wszystkie twoje jednostki z tego kwadratu (w przybliżeniu: z tego pola)
 ACTION_UNLOAD_THERE=Leć na ten kwadrat lub do celu i wyładuj tam wszystkich

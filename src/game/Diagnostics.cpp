@@ -269,6 +269,12 @@ void Session::writeReport() {
            (cameraSet_.x >= 0 ? tileText(TilePosition(cameraSet_)) : std::string("nowhere yet")) + "), StarCraft " +
            (fg && fg == findStarCraftWindow() ? "is" : "is not") + " the active window, game speed " +
            std::to_string(speedIndex_) + "\n";
+      DWORD music = 0, sfx = 0;
+      const bool haveMusic = getStarCraftOption("music", music), haveSfx = getStarCraftOption("sfx", sfx);
+      r += "StarCraft's volumes as saved: music " + (haveMusic ? std::to_string(music) : std::string("?")) +
+           ", sounds " + (haveSfx ? std::to_string(sfx) : std::string("?")) + "; BlindCraft's volume " +
+           std::to_string(static_cast<int>(ctx_.audio.volume() * 100 + 0.5f)) + ", footsteps " +
+           std::to_string(ctx_.config.getInt("move_sounds_volume", 40, 0, 100)) + "\n";
       r += "Around you: " + focusReport(true);
     }
     r += "\n== Who you command\n";

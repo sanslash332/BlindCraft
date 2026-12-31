@@ -797,8 +797,9 @@ KB_SOUNDS=開啟或關閉 BlindCraft 聲音
 # ---- units inside transports
 STATUS_IN=在{0}裡
 STATUS_LOADED=在運輸工具裡
-ACTION_UNLOAD_FROM=從{0}解除安裝
-UNLOADING=正在解除安裝{0}
+ACTION_UNLOAD_FROM=從{0}卸下
+ACTION_UNLOAD_ONE=讓{0}下來
+UNLOADING=正在卸下{0}
 ACTION_LOAD_HERE=裝載這個區域中你的所有單位（放大時：這一格）
 ACTION_UNLOAD_THERE=飛到這個區域或目標處並全部解除安裝
 ACTION_GET_IN=進入運輸工具或碉堡：目標，或最近的有空位的

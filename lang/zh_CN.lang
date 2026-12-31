@@ -798,6 +798,7 @@ KB_SOUNDS=打开或关闭 BlindCraft 声音
 STATUS_IN=在{0}里
 STATUS_LOADED=在运输工具里
 ACTION_UNLOAD_FROM=从{0}卸载
+ACTION_UNLOAD_ONE=让{0}下来
 UNLOADING=正在卸载{0}
 ACTION_LOAD_HERE=装载这个区域中你的所有单位（放大时：这一格）
 ACTION_UNLOAD_THERE=飞到这个区域或目标处并全部卸载

@@ -877,6 +877,7 @@ KB_SOUNDS=BlindCraft sounds on or off
 STATUS_IN=in {0}
 STATUS_LOADED=inside a transport
 ACTION_UNLOAD_FROM=Unload from {0}
+ACTION_UNLOAD_ONE=Let {0} out
 UNLOADING=Unloading {0}
 ACTION_LOAD_HERE=Load everyone of yours on this square (zoomed in: this tile)
 ACTION_UNLOAD_THERE=Fly to this square, or the target, and unload everyone there

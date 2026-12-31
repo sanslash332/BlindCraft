@@ -798,6 +798,7 @@ KB_SOUNDS=BlindCraft のサウンド オンまたはオフ
 STATUS_IN={0} の中
 STATUS_LOADED=輸送機の中
 ACTION_UNLOAD_FROM={0} から降ろす
+ACTION_UNLOAD_ONE={0} を降ろす
 UNLOADING={0} を降ろしています
 ACTION_LOAD_HERE=この区画の自分のユニットをすべて乗せる(拡大中はこのマス)
 ACTION_UNLOAD_THERE=この区画か対象まで飛んで全員降ろす

@@ -2,6 +2,19 @@
 
 Release notes are taken from the section matching the tag.
 
+## v0.1.0-alpha.48
+
+- **Units inside transports take no orders**: Q and the other unit keys skip
+  units in a Dropship, Shuttle, Overlord or Bunker, and if one is still
+  chosen its orders go to the transport. The transport's A list has "Let
+  Siege Tank 1 out" for each unit inside.
+- **A no longer gets stuck in the order list**: it keeps its place even when
+  two orders share a name or the list changes, and goes round from the last
+  order to the first. Each press is noted in the bug-report journal.
+- Bug reports also give StarCraft's saved music and sound volumes,
+  BlindCraft's own volume and the footstep volume.
+- Traditional Chinese: "unload" no longer reads as "uninstall".
+
 ## v0.1.0-alpha.47
 
 - **What the mission is waiting for**: BlindCraft now reads a mission's

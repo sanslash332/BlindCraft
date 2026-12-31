@@ -79,8 +79,15 @@ void Session::pruneSelection() {
 
 std::vector<Unit> Session::commandUnits() const {
   std::vector<Unit> result;
-  for (Unit u : selection_)
-    if (u->exists()) result.push_back(u);
+  // Units inside a transport or Bunker can't be given orders: their
+  // transport takes them instead (once, however many of its passengers are
+  // chosen), and they stay chosen for when they're out.
+  for (Unit u : selection_) {
+    if (!u->exists()) continue;
+    Unit c = u->isLoaded() && u->getTransport() && u->getTransport()->exists() ? u->getTransport() : u;
+    if (c->getPlayer() != Broodwar->self()) continue;
+    if (std::find(result.begin(), result.end(), c) == result.end()) result.push_back(c);
+  }
   if (result.empty()) {
     Unit u = unitAtCursor();
     if (u && u->getPlayer() == Broodwar->self()) result.push_back(u);

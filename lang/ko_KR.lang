@@ -798,6 +798,7 @@ KB_SOUNDS=BlindCraft 소리 켜기 끄기
 STATUS_IN={0} 안
 STATUS_LOADED=수송선 안
 ACTION_UNLOAD_FROM={0}에서 내리기
+ACTION_UNLOAD_ONE={0} 내리기
 UNLOADING={0} 내리는 중
 ACTION_LOAD_HERE=이 구역의 내 유닛 모두 태우기 (확대 시 이 칸)
 ACTION_UNLOAD_THERE=이 구역이나 대상으로 날아가 모두 내리기

@@ -503,6 +503,7 @@ class Session {
   std::string controlKey_;  // which Q/W/E/R... key the cycle below belongs to
   size_t controlIndex_ = 0;
   std::string orderKey_;      // the order A last chose (its label before the first comma)
+  size_t orderIndex_ = 0;     // and where it was in the list
   std::string lastRunOrder_;  // for Alt+R / Alt+G
   bool queueNext_ = false;    // Shift+Enter: queue the order
   int squareCycle_ = -1;      // Page Up/Down position

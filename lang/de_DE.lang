@@ -798,6 +798,7 @@ KB_SOUNDS=BlindCraft-Klänge an oder aus
 STATUS_IN=in {0}
 STATUS_LOADED=in einem Transporter
 ACTION_UNLOAD_FROM=Aus {0} ausladen
+ACTION_UNLOAD_ONE={0} aussteigen lassen
 UNLOADING={0} wird ausgeladen
 ACTION_LOAD_HERE=Alle deine Einheiten auf diesem Quadrat einladen (herangezoomt: auf diesem Feld)
 ACTION_UNLOAD_THERE=Zu diesem Quadrat oder dem Ziel fliegen und dort alle ausladen

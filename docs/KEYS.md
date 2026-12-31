@@ -138,20 +138,20 @@ Orders and buildings you can't make yet say why: "Siege Tank, 150 minerals,
 100 gas, needs a Machine Shop on this Factory", "needs a Factory", "needs
 Lurker Aspect researched", "not enough gas".
 
-Units inside a Bunker, Dropship, Shuttle or Overlord stay in the lists and
-say where they are ("Marine 3, in Bunker 1, c4"); they count as being on
-their transport's square. With one commanded, A offers "Unload from Bunker
-1". Transports say how many they carry. Tab skips units inside transports,
-since only the transport can be targeted.
+Units inside a Bunker, Dropship, Shuttle or Overlord say where they are
+("Marine 3, in Bunker 1, c4") and count as being on their transport's
+square, but they take no orders: Q and the other keys that choose units skip
+them, and if one is still chosen, its orders go to its transport instead.
+The transport's A list has "Let Marine 3 out" for each unit inside (U in
+the quick actions lets the first one out), as well as unloading everyone.
+Transports say how many they carry. Tab skips units inside transports, since
+only the transport can be targeted.
 
 StarCraft only lets a unit out onto open ground under its transport, and
-ignores orders to a unit still inside, both silently. So BlindCraft does it
-for you: "Unload from Shuttle 1" over a cliff, water or a building makes the
-Shuttle move to the nearest open ground first; a move or attack order to a
-unit inside has its transport fly it there and let it out, and it goes on;
-a build order to a Probe, SCV or Drone inside ("Build Pylon" on low ground)
-has it dropped off next to the building's spot, then it builds. You hear
-"Probe 3 is out of Shuttle 1" when it's out, or why it couldn't get out.
+does nothing, silently, when there's none. So BlindCraft does it for you:
+"Let Probe 3 out" over a cliff, water or a building makes the Shuttle move
+to the nearest open ground first. You hear "Probe 3 is out of Shuttle 1"
+when it's out, or why it couldn't get out.
 
 "One by one" keys pick a single unit and step to the next each press
 (Shift goes back), in number order; they say the unit and its number, what

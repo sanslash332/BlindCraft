@@ -798,6 +798,7 @@ KB_SOUNDS=Sons do BlindCraft ligados ou desligados
 STATUS_IN=em {0}
 STATUS_LOADED=em um transporte
 ACTION_UNLOAD_FROM=Descarregar de {0}
+ACTION_UNLOAD_ONE=Desembarcar {0}
 UNLOADING=Descarregando {0}
 ACTION_LOAD_HERE=Embarcar todas as suas unidades neste quadrado (aproximado: nesta casa)
 ACTION_UNLOAD_THERE=Voar até este quadrado ou o alvo e descarregar todos ali
