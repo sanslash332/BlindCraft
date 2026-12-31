@@ -306,6 +306,10 @@ class Session {
   // Where the game's sound comes from: the camera, the game window, the
   // fighting around you. Noted in the journal when it changes.
   void watchSound();
+  void frameWork();
+  uint64_t speedSinceMs_ = 0;
+  int framesThisSecond_ = 0, lastFps_ = -1;
+  double slowestFrameMs_ = 0, lastSlowestMs_ = 0;
   std::string focusReport(bool detail);
   BWAPI::Position cameraSet_{-1, -1};      // where followCamera last put the screen
   BWAPI::Position cameraNoted_{-1, -1};    // last unexpected screen position noted

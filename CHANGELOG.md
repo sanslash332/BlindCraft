@@ -2,6 +2,12 @@
 
 Release notes are taken from the section matching the tag.
 
+## v0.1.0-alpha.49
+
+- Bug reports and the journal now say how fast the game is going (game
+  frames each second) and how long BlindCraft takes over a frame, to find
+  out whether battles go quiet because the game stalls.
+
 ## v0.1.0-alpha.48
 
 - **Units inside transports take no orders**: Q and the other unit keys skip

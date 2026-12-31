@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 //
 // Key handling. The full key list is in docs/KEYS.md; keep the two in step.
+#include <chrono>
+
 #include "Session.h"
 
 #include <cctype>
@@ -105,7 +107,31 @@ void Session::onEnd(bool isWinner) {
   result_ = isWinner ? "VICTORY" : "DEFEAT";
 }
 
+// How fast the game goes, and how long BlindCraft takes over each frame:
+// StarCraft waits for BlindCraft every frame, so a slow one stalls the game.
 void Session::onFrame() {
+  const auto t0 = std::chrono::steady_clock::now();
+  frameWork();
+  const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+  slowestFrameMs_ = std::max(slowestFrameMs_, ms);
+  ++framesThisSecond_;
+  if (ctx_.nowMs - speedSinceMs_ >= 1000) {
+    if (speedSinceMs_ != 0) {
+      lastFps_ = framesThisSecond_;
+      lastSlowestMs_ = slowestFrameMs_;
+      // Fastest speed is about 24 frames a second; well under that, or a
+      // long frame of BlindCraft's, is worth a line in the journal.
+      if (!Broodwar->isPaused() && (framesThisSecond_ < 8 || slowestFrameMs_ > 80))
+        ctx_.note("speed", std::to_string(framesThisSecond_) + " game frames in the last second; BlindCraft's slowest took " +
+                               std::to_string(static_cast<int>(slowestFrameMs_)) + " ms");
+    }
+    speedSinceMs_ = ctx_.nowMs;
+    framesThisSecond_ = 0;
+    slowestFrameMs_ = 0;
+  }
+}
+
+void Session::frameWork() {
   if (rts_) followGroup();
   watchUnits();
   if (Broodwar->getFrameCount() % 24 == 11) watchSound();

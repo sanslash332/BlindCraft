@@ -269,6 +269,8 @@ void Session::writeReport() {
            (cameraSet_.x >= 0 ? tileText(TilePosition(cameraSet_)) : std::string("nowhere yet")) + "), StarCraft " +
            (fg && fg == findStarCraftWindow() ? "is" : "is not") + " the active window, game speed " +
            std::to_string(speedIndex_) + "\n";
+      r += "Game speed: " + std::to_string(lastFps_) + " frames in the last second, BlindCraft's slowest frame " +
+           std::to_string(static_cast<int>(lastSlowestMs_)) + " ms\n";
       DWORD music = 0, sfx = 0;
       const bool haveMusic = getStarCraftOption("music", music), haveSfx = getStarCraftOption("sfx", sfx);
       r += "StarCraft's volumes as saved: music " + (haveMusic ? std::to_string(music) : std::string("?")) +
