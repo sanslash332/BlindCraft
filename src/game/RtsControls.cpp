@@ -688,8 +688,11 @@ bool Session::rtsKey(const KeyEvent& k) {
       case 'V': sayHealth(); return true;
       case VK_SPACE:
         // Like SoundRTS: say who you command, go to them, and follow them.
-        speakSelection();
+        // It answers like a click on it in StarCraft (press it again and
+        // again to annoy it).
         pruneSelection();
+        if (!selection_.empty()) voiceWhat(selection_.front());
+        speakSelection();
         if (!selection_.empty()) {
           follow_ = true;
           lastFollowMs_ = 0;

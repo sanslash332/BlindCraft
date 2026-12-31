@@ -98,10 +98,20 @@ void UnitVoices::yes(int t, float pan) {
   SoundRange r = sounds_.yes(t);
   play(r.empty() ? sounds_.what(t) : r, pan);
 }
-void UnitVoices::pissed(int t, float pan) {
-  if (!ready()) return;
-  SoundRange r = sounds_.pissed(t);
-  play(r.empty() ? sounds_.what(t) : r, pan);
+bool UnitVoices::pissed(int t, float pan) {
+  if (!ready()) return false;
+  const SoundRange r = sounds_.pissed(t);
+  if (r.empty()) return false;
+  if (ctx_.nowMs < pissedUntilMs_) return true;  // still talking: let it finish
+  const int count = r.last - r.first + 1;
+  int& next = pissedNext_[t];
+  if (next < 0 || next >= count) next = 0;
+  auto line = load(r.first + next);
+  next = (next + 1) % count;
+  if (!line || line->empty()) return false;
+  pissedUntilMs_ = ctx_.nowMs + line->size() * 1000 / Audio::kSampleRate;
+  ctx_.audio.playVoice(line, pan, 0.6f);
+  return true;
 }
 
 } // namespace bc

@@ -77,13 +77,18 @@ void Session::voiceYes() {
 void Session::voiceWhat(Unit u) {
   if (!u || !u->exists() || u->getPlayer() != Broodwar->self() || !voices_.available()) return;
   // Choosing the same unit over and over gets StarCraft's annoyed lines.
-  if (u == lastVoiced_ && ctx_.nowMs - lastVoicedMs_ < 3000) ++voicedTimes_;
+  // From the fourth quick "click" on it in a row (Space, or the key that
+  // chose it), it gets annoyed, as in StarCraft.
+  // Counted from the last press, or from the end of the annoyed line it was
+  // saying, so waiting for a line to finish doesn't start over.
+  const uint64_t since = std::max(lastVoicedMs_, voices_.pissedUntil());
+  if (u == lastVoiced_ && ctx_.nowMs < since + 2500) ++voicedTimes_;
   else voicedTimes_ = 1;
   lastVoiced_ = u;
   lastVoicedMs_ = ctx_.nowMs;
   const float pan = panOf(u->getTilePosition());
-  if (voicedTimes_ >= 6) voices_.pissed(u->getType().getID(), pan);
-  else voices_.what(u->getType().getID(), pan);
+  if (voicedTimes_ >= 4 && voices_.pissed(u->getType().getID(), pan)) return;
+  voices_.what(u->getType().getID(), pan);
 }
 
 void Session::reportResult(bool ok, const std::string& okText) {

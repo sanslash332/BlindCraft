@@ -2,6 +2,15 @@
 
 Release notes are taken from the section matching the tag.
 
+## v0.1.0-alpha.52
+
+- **Annoyed units, as in StarCraft**: Space now makes the unit you command
+  answer as if you'd clicked it. Press it (or the key that chose a unit)
+  again and again, and from the fourth quick press it says its annoyed
+  lines in StarCraft's own order, one per press, without cutting off the
+  line it's saying, so the multi-line jokes play through. Waiting for a
+  line to end doesn't start the count over.
+
 ## v0.1.0-alpha.51
 
 - **Units inside transports are out of sight, as in StarCraft**: they drop

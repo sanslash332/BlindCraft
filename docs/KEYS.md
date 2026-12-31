@@ -321,7 +321,7 @@ work in single player.
 |---|---|
 | Z / X / C | Minerals / gas / supply |
 | V | Health of who you command |
-| Space | Who you command and where; then the view goes to them and follows them as they move, naming each new square, until you move the view yourself (arrows, Page keys, Tab, A, B, markers...) |
+| Space | Who you command and where, with the unit answering as if you clicked it; then the view goes to them and follows them as they move, naming each new square, until you move the view yourself (arrows, Page keys, Tab, A, B, markers...). Press it again and again and, as in StarCraft, the unit gets annoyed: from the fourth quick press its annoyed lines play in StarCraft's order, one per press, some telling a story. |
 | F3 | Game time |
 | F4 | What's in production, idle production buildings |
 | F9 | About this map: size, start locations, your base, the ways into your main base (each ramp's width, direction and square; Enter on one goes there), whether the ground is all connected or split into islands, high and low ground, the nearest bases to expand to (Enter goes there), and the map author's own description. One sentence per line: arrows to read, Escape to close. Also in the game menu. |

@@ -24,8 +24,12 @@ class UnitVoices {
   explicit UnitVoices(Context& ctx) : ctx_(ctx) {}
   void what(int unitType, float pan);
   void yes(int unitType, float pan);
-  // Clicked the same unit again and again: its annoyed lines, like StarCraft.
-  void pissed(int unitType, float pan);
+  // Clicked the same unit again and again: its annoyed lines, in StarCraft's
+  // order (some tell a story over several clicks), one line per click and
+  // never over the one still playing. False if the type has none.
+  bool pissed(int unitType, float pan);
+  // When the annoyed line playing ends (0 or past: none playing).
+  uint64_t pissedUntil() const { return pissedUntilMs_; }
   // True once StarCraft's sound tables have been read successfully.
   bool available() { return ready(); }
   // StarCraft's sound tables and archives, whether or not unit voices are on.
@@ -48,6 +52,8 @@ class UnitVoices {
   std::map<int, std::shared_ptr<const std::vector<float>>> cache_;
   std::map<std::string, std::shared_ptr<const std::vector<float>>> pathCache_;
   std::mt19937 rng_{std::random_device{}()};
+  std::map<int, int> pissedNext_;  // by unit type: the annoyed line to play next
+  uint64_t pissedUntilMs_ = 0;     // when the annoyed line playing ends
 };
 
 } // namespace bc
