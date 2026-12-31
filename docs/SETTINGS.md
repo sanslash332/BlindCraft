@@ -13,6 +13,7 @@ BlindCraft is closed.
 | `sounds` | `1` | Earcons on or off (Ctrl+M). |
 | `volume` | `0.6` | Earcon volume, 0 to 1 (Ctrl+Page Up / Page Down). |
 | `camera_follows_cursor` | `1` | Move StarCraft's camera with the cursor, so the game's own sounds come from around it. |
+| `park_mouse` | `1` | When the mouse pointer rests on an edge of StarCraft's window (which makes StarCraft scroll its view away), move it to the middle. |
 | `speak_coordinates` | `0` | Add X and Y to every cursor step (Ctrl+K). |
 | `speak_empty_tiles` | `0` | Say the terrain on every step, not only when it changes. |
 | `announce_kills` | `1` | Announce enemies you destroy. |

@@ -98,6 +98,10 @@ void Session::onEvent(const Event& e) {
       // Zerg units hatch by morphing out of an egg rather than completing,
       // and Drones become buildings by morphing.
       Unit u = e.getUnit();
+      // A Siege Tank changing mode morphs too, but it isn't a new unit.
+      const bool tankMode = u && (u->getType() == UnitTypes::Terran_Siege_Tank_Siege_Mode ||
+                                  u->getType() == UnitTypes::Terran_Siege_Tank_Tank_Mode);
+      if (tankMode) break;
       if (u && u->getPlayer() == me && u->isCompleted()) unitReady(u);
       else if (u && u->getPlayer() == me && u->getType().isBuilding() && !buildStarted(u))
         batcher_.add(ctx_.nowMs, "started", d_.name(u->getType()));

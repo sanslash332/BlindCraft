@@ -8,6 +8,8 @@
 
 #include "../core/Direction.h"
 #include "../core/Sonify.h"
+#include "../platform/Launcher.h"
+#include "../platform/Win.h"
 #include "Session.h"
 
 using namespace BWAPI;
@@ -30,6 +32,41 @@ void Session::followCamera() {
   y = std::max(0, std::min(y, mapH_ * 32 - 400));
   Broodwar->setScreenPosition(x, y);
   cameraSet_ = Position(x, y);
+}
+
+// StarCraft scrolls its view whenever the mouse pointer rests on an edge of
+// its window, so a pointer left in a corner drags the view away from where
+// BlindCraft put it within a second, and with it the battle sounds, which
+// StarCraft only plays for what's on screen. Every frame the view goes back
+// if it moved; a few times a second a pointer on the edge goes to the middle.
+void Session::keepCamera() {
+  if (cameraSet_.x < 0 || !ctx_.config.getBool("camera_follows_cursor", true)) return;
+  const Position sp = Broodwar->getScreenPosition();
+  if (std::abs(sp.x - cameraSet_.x) > 32 || std::abs(sp.y - cameraSet_.y) > 32)
+    Broodwar->setScreenPosition(cameraSet_.x, cameraSet_.y);
+  if (Broodwar->getFrameCount() % 6 != 0 || !ctx_.config.getBool("park_mouse", true)) return;
+  if (!gameWindow_ || !IsWindow(static_cast<HWND>(gameWindow_))) gameWindow_ = findStarCraftWindow();
+  const HWND win = static_cast<HWND>(gameWindow_);
+  if (!win || GetForegroundWindow() != win) return;
+  RECT rc;
+  POINT p;
+  if (!GetClientRect(win, &rc) || !GetCursorPos(&p)) return;
+  POINT tl{rc.left, rc.top}, br{rc.right, rc.bottom};
+  ClientToScreen(win, &tl);
+  ClientToScreen(win, &br);
+  const int w = br.x - tl.x, h = br.y - tl.y;
+  if (w < 64 || h < 64) return;
+  // On the edge, or (full screen) pushed past it: StarCraft scrolls.
+  const int zone = std::max(4, w / 80);
+  const bool inside = p.x >= tl.x - 1 && p.x <= br.x && p.y >= tl.y - 1 && p.y <= br.y;
+  const bool edge = p.x <= tl.x + zone || p.x >= br.x - 1 - zone || p.y <= tl.y + zone || p.y >= br.y - 1 - zone;
+  if (!inside || !edge) return;
+  // The middle of the playfield (the top 400 of 480 rows; the console is below).
+  if (SetCursorPos(tl.x + w / 2, tl.y + h * 200 / 480) && !mouseParkedNoted_) {
+    mouseParkedNoted_ = true;
+    ctx_.note("mouse", "the mouse pointer was on the edge of StarCraft's window at (" + std::to_string(p.x - tl.x) +
+                           "," + std::to_string(p.y - tl.y) + "), scrolling the view away; moved it to the middle");
+  }
 }
 
 void Session::setCursor(TilePosition p, bool speak, bool sound) {

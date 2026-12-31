@@ -307,6 +307,9 @@ class Session {
   // fighting around you. Noted in the journal when it changes.
   void watchSound();
   void frameWork();
+  void keepCamera();
+  void* gameWindow_ = nullptr;  // StarCraft's window (an HWND)
+  bool mouseParkedNoted_ = false;
   uint64_t speedSinceMs_ = 0;
   int framesThisSecond_ = 0, lastFps_ = -1;
   double slowestFrameMs_ = 0, lastSlowestMs_ = 0;

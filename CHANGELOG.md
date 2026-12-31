@@ -2,6 +2,20 @@
 
 Release notes are taken from the section matching the tag.
 
+## v0.1.0-alpha.50
+
+- **Battle sounds, siege and Dropship sounds are back**: StarCraft scrolls
+  its view whenever the mouse pointer rests on an edge of its window. With
+  the pointer left in the top-left corner, the view slid away to the map's
+  corner within a second of BlindCraft putting it on your square, and
+  StarCraft only plays sounds for what's on its screen. Now BlindCraft puts
+  the view back every frame if it moved, and moves a pointer resting on the
+  window's edge to the middle (`park_mouse = 0` in blindcraft.ini to leave
+  the mouse alone).
+- A Siege Tank going into siege mode or back no longer says "Siege Tank
+  ready".
+- Melee maps: the victory condition is said as "your enemies", not "?".
+
 ## v0.1.0-alpha.49
 
 - Bug reports and the journal now say how fast the game is going (game

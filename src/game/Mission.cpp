@@ -221,7 +221,7 @@ std::string Session::missionCondition(const TrigCondition& c, TilePosition& go) 
   } else if (c.player < 12) {
     who = Broodwar->getPlayer(static_cast<int>(c.player));
     whoName = who ? who->getName() : "?";
-  } else if (c.player == PlayerGroup::Foes) {
+  } else if (c.player == PlayerGroup::Foes || c.player == 26) {  // 26: non-allied victory players
     whoName = ctx_.t("W_WHO_FOES");
   } else if (c.player == PlayerGroup::Allies) {
     whoName = ctx_.t("W_WHO_ALLIES");

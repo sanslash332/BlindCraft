@@ -133,6 +133,7 @@ void Session::onFrame() {
 
 void Session::frameWork() {
   if (rts_) followGroup();
+  keepCamera();
   watchUnits();
   if (Broodwar->getFrameCount() % 24 == 11) watchSound();
   if (Broodwar->getFrameCount() % 2 == 0) movementSounds();
