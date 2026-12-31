@@ -327,6 +327,7 @@ GROUP_SET=Grupa {0} ustawiona, jednostek: {1}
 GROUP_ADDED=Dodano {0} do grupy {1}, teraz {2}
 GROUP_SELECTED=Grupa {0}
 GROUP_EMPTY=Grupa {0} jest pusta
+GROUP_INSIDE=Cała grupa {0} jest w transporcie
 GROUP_JUMP=Skok do grupy {0}
 BOOKMARK_SET=Miejsce {0} oznaczone
 BOOKMARK_JUMP=Miejsce {0}

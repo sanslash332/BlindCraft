@@ -327,6 +327,7 @@ GROUP_SET={0}번 부대 지정, 유닛 {1}
 GROUP_ADDED={1}번 부대에 {0} 추가, 이제 {2}
 GROUP_SELECTED={0}번 부대
 GROUP_EMPTY={0}번 부대가 비었습니다
+GROUP_INSIDE={0}번 부대는 모두 수송선 안에 있습니다
 GROUP_JUMP={0}번 부대로 이동
 BOOKMARK_SET={0}번 위치 표시함
 BOOKMARK_JUMP={0}번 위치

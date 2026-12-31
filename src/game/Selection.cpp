@@ -27,6 +27,11 @@ void Session::toggleSelect(Unit u) {
     ctx_.say("NOT_YOURS", {d_.name(u->getType())});
     return;
   }
+  if (u->isLoaded()) {  // inside a transport: command the transport
+    ctx_.audio.error();
+    ctx_.sayText(d_.unitLine(u, false));
+    return;
+  }
   auto it = std::find(selection_.begin(), selection_.end(), u);
   if (it != selection_.end()) {
     selection_.erase(it);
@@ -74,6 +79,10 @@ void Session::clearSelection() {
 void Session::pruneSelection() {
   auto dead = [](Unit u) { return !u || !u->exists() || u->getPlayer() != Broodwar->self(); };
   selection_.erase(std::remove_if(selection_.begin(), selection_.end(), dead), selection_.end());
+  // As in StarCraft, a unit that goes into a transport or Bunker drops out of
+  // what you command (it stays in its numbered group for when it's out).
+  selection_.erase(std::remove_if(selection_.begin(), selection_.end(), [](Unit u) { return u->isLoaded(); }),
+                   selection_.end());
   for (auto& g : groups_) g.erase(std::remove_if(g.begin(), g.end(), dead), g.end());
 }
 
@@ -158,17 +167,24 @@ void Session::recallGroup(int g) {
   const bool twice = lastGroupKey_ == g && ctx_.nowMs - lastGroupMs_ < 600;
   lastGroupKey_ = g;
   lastGroupMs_ = ctx_.nowMs;
-  selection_ = group;
+  selection_.clear();
+  for (Unit u : group)
+    if (!u->isLoaded()) selection_.push_back(u);
+  if (selection_.empty()) {  // everyone in it is inside a transport
+    ctx_.audio.error();
+    ctx_.say("GROUP_INSIDE", {arg(g)});
+    return;
+  }
   ctx_.audio.select();
-  voiceWhat(group.front());
+  voiceWhat(selection_.front());
   if (twice) {
-    setCursor(group.front()->getTilePosition(), false, true);
+    setCursor(selection_.front()->getTilePosition(), false, true);
     ctx_.sayText(ctx_.t("GROUP_JUMP", {arg(g)}) + ", " + d_.where(cursor_));
     return;
   }
   std::map<std::string, int> counts;
   std::vector<UnitType> order;
-  for (Unit u : group)
+  for (Unit u : selection_)
     if (counts[u->getType().getName()]++ == 0) order.push_back(u->getType());
   std::string text = ctx_.t("GROUP_SELECTED", {arg(g)});
   for (UnitType t : order) text += ", " + d_.counted(t, counts[t.getName()]);

@@ -76,13 +76,11 @@ std::string Session::squareName(int sx, int sy) const {
 std::vector<Unit> Session::squareUnits(int sx, int sy) const {
   const int s = squareSize();
   std::vector<Unit> out;
-  Player me = Broodwar->self();
   for (Unit u : Broodwar->getAllUnits()) {
     if (!u->exists() || isClutter(u->getType())) continue;
-    // Your own units inside a transport count on the transport's square.
-    const bool ownLoaded = u->isLoaded() && u->getPlayer() == me;
-    if (!u->isVisible() && !ownLoaded) continue;
-    if (u->isLoaded() && !ownLoaded) continue;
+    // Units inside a transport aren't on the map: StarCraft shows them only
+    // when you choose that one transport (its own description says who).
+    if (!u->isVisible() || u->isLoaded()) continue;
     const TilePosition p = placeOf(u);
     // Buildings count where their centre is.
     const int cx = p.x + u->getType().tileWidth() / 2, cy = p.y + u->getType().tileHeight() / 2;
@@ -396,7 +394,7 @@ void Session::controlAll(const UnitPred& pred, bool local, const std::string& wh
   const auto inSquare = local ? squareUnits(squareX_, squareY_) : std::vector<Unit>();
   std::vector<Unit> list;
   for (Unit u : me->getUnits()) {
-    if (!u->exists() || isClutter(u->getType()) || !pred(u)) continue;
+    if (!u->exists() || u->isLoaded() || isClutter(u->getType()) || !pred(u)) continue;
     if (local && std::find(inSquare.begin(), inSquare.end(), u) == inSquare.end()) continue;
     list.push_back(u);
   }

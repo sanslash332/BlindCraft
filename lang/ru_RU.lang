@@ -327,6 +327,7 @@ GROUP_SET=Группа {0} задана, юнитов: {1}
 GROUP_ADDED=Добавлено {0} в группу {1}, теперь {2}
 GROUP_SELECTED=Группа {0}
 GROUP_EMPTY=Группа {0} пуста
+GROUP_INSIDE=Вся группа {0} внутри транспорта
 GROUP_JUMP=Прыжок к группе {0}
 BOOKMARK_SET=Место {0} отмечено
 BOOKMARK_JUMP=Место {0}

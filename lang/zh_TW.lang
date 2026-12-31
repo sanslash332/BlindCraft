@@ -327,6 +327,7 @@ GROUP_SET=已設定第 {0} 編隊，{1} 個單位
 GROUP_ADDED=已將 {0} 個加入第 {1} 編隊，現在 {2} 個
 GROUP_SELECTED=第 {0} 編隊
 GROUP_EMPTY=第 {0} 編隊是空的
+GROUP_INSIDE=第 {0} 編隊全都在運輸機裡
 GROUP_JUMP=跳到第 {0} 編隊
 BOOKMARK_SET=已標記地點 {0}
 BOOKMARK_JUMP=地點 {0}

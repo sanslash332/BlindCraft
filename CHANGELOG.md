@@ -2,6 +2,16 @@
 
 Release notes are taken from the section matching the tag.
 
+## v0.1.0-alpha.51
+
+- **Units inside transports are out of sight, as in StarCraft**: they drop
+  out of what you command when they go in (they stay in their numbered
+  group), aren't counted or listed on a square, and aren't picked up by
+  "everyone on this square" or the unit keys. So a group of full Dropships
+  is "Commanding 3 Dropships" and answers with the Dropship's voice. Only
+  one transport's own description says how many it carries, as StarCraft
+  shows when you click on it.
+
 ## v0.1.0-alpha.50
 
 - **Battle sounds, siege and Dropship sounds are back**: StarCraft scrolls

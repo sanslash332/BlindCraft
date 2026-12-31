@@ -366,6 +366,7 @@ GROUP_SET=Group {0} set, {1} units
 GROUP_ADDED=Added {0} to group {1}, now {2}
 GROUP_SELECTED=Group {0}
 GROUP_EMPTY=Group {0} is empty
+GROUP_INSIDE=Everyone in group {0} is inside a transport
 GROUP_JUMP=Jumped to group {0}
 BOOKMARK_SET=Place {0} marked
 BOOKMARK_JUMP=Place {0}

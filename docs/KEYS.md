@@ -138,10 +138,11 @@ Orders and buildings you can't make yet say why: "Siege Tank, 150 minerals,
 100 gas, needs a Machine Shop on this Factory", "needs a Factory", "needs
 Lurker Aspect researched", "not enough gas".
 
-Units inside a Bunker, Dropship, Shuttle or Overlord say where they are
-("Marine 3, in Bunker 1, c4") and count as being on their transport's
-square, but they take no orders: Q and the other keys that choose units skip
-them, and if one is still chosen, its orders go to its transport instead.
+Units inside a Bunker, Dropship, Shuttle or Overlord are out of sight, as
+in StarCraft: they drop out of what you command when they go in (they stay
+in their numbered group), aren't listed or counted on a square, and Q and
+the other keys that choose units skip them. A transport's own description
+says how many it carries.
 The transport's A list has "Let Marine 3 out" for each unit inside (U in
 the quick actions lets the first one out), as well as unloading everyone.
 Transports say how many they carry. Tab skips units inside transports, since

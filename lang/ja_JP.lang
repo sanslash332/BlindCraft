@@ -327,6 +327,7 @@ GROUP_SET=部隊 {0} を設定、ユニット {1}
 GROUP_ADDED=部隊 {1} に {0} 追加、現在 {2}
 GROUP_SELECTED=部隊 {0}
 GROUP_EMPTY=部隊 {0} は空です
+GROUP_INSIDE=部隊 {0} は全員輸送機の中です
 GROUP_JUMP=部隊 {0} へ移動
 BOOKMARK_SET=場所 {0} を記録しました
 BOOKMARK_JUMP=場所 {0}

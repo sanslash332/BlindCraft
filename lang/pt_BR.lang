@@ -327,6 +327,7 @@ GROUP_SET=Grupo {0} definido, {1} unidades
 GROUP_ADDED={0} adicionados ao grupo {1}, agora {2}
 GROUP_SELECTED=Grupo {0}
 GROUP_EMPTY=O grupo {0} está vazio
+GROUP_INSIDE=Todo o grupo {0} está dentro de um transporte
 GROUP_JUMP=Salto para o grupo {0}
 BOOKMARK_SET=Lugar {0} marcado
 BOOKMARK_JUMP=Lugar {0}
