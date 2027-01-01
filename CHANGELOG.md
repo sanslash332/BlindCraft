@@ -2,6 +2,25 @@
 
 Release notes are taken from the section matching the tag.
 
+## v0.1.0-alpha.54
+
+- **All keys go through one system** (PR #4, by sanslash332): every key
+  press goes straight to a named action, for Sound RTS, the quick layers
+  and now the Classic controls too.
+  - An action can have several keys (`units.square_both = Shift+S, Alt+S`
+    in your key file). In F10, Settings, Key bindings, choosing an action
+    lets you change one of its keys, add another, or clear them all.
+  - The Classic controls can be changed too, in the menu or in the
+    `[classic]`, `[classic.navigate]` and `[classic.select]` sections.
+  - Holding keys down no longer turns one combination into another.
+  - F7: if StarCraft's chat box doesn't open within a second, BlindCraft
+    takes the keyboard back instead of leaving keys going to the chat.
+  - A key file BlindCraft can't read is announced and left alone, and the
+    standard keys are used.
+  - In a quick layer, a letter that means two different orders your units
+    can both do now does nothing and says so; use the A list for those.
+  - Shift goes backwards in more lists.
+
 ## v0.1.0-alpha.53
 
 - **Custom games only offer the game types StarCraft allows against the
