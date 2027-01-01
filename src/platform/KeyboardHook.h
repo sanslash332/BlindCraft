@@ -23,19 +23,23 @@
 #include <atomic>
 #include <cstdint>
 #include <deque>
+#include <future>
 #include <mutex>
 #include <thread>
 
+#include "../core/KeyPress.h"
 #include "Win.h"
 
 namespace bc {
 
 struct KeyEvent {
-  enum class Kind : uint8_t { Key, PassthroughOn, PassthroughOff, ChatStarted, ChatEnded };
+  enum class Kind : uint8_t { Key, PassthroughOn, PassthroughOff, ChatPending, ChatStarted, ChatEnded };
   Kind kind = Kind::Key;
   uint16_t vk = 0;
   bool ctrl = false, shift = false, alt = false;
   bool repeat = false;  // auto-repeat of a held key
+  uint32_t repeatEpoch = 0;
+  uint32_t token = 0;   // attempt token for ChatPending so stale queued events are ignored
 };
 
 // Which keys BlindCraft takes while it reads one of StarCraft's own screens
@@ -51,7 +55,7 @@ class KeyboardHook {
   KeyboardHook() {
     // Explicit zero-initialization for strict C++17 MSVC /permissive- portability
     // (prior to C++20 P0883R2, std::atomic default construction does not zero-init).
-    for (auto& key : extraAltKeys_) key.store(false, std::memory_order_relaxed);
+    for (auto& key : capturedAltKeys_) key.store(0, std::memory_order_relaxed);
   }
   ~KeyboardHook() { stop(); }
   KeyboardHook(const KeyboardHook&) = delete;
@@ -60,37 +64,119 @@ class KeyboardHook {
   bool start();
   void stop();
 
+  // Lifecycle of StarCraft's in-game chat box as seen by the hook:
+  //   - Closed: normal BlindCraft routing.
+  //   - Pending: Sound RTS F7 pressed; waiting for StarCraft to confirm the
+  //     chat box actually opened (typing keys are discarded safely).
+  //   - Open: chat box confirmed open (or Classic Shift+Enter passed straight
+  //     to StarCraft); typing passes through until Enter or Escape.
+  enum class ChatState : uint8_t { Closed, Pending, Open };
+  // Bounded timeout before an unconfirmed Sound RTS F7 open cancels itself so
+  // the keyboard can never stay trapped if StarCraft ignores Enter.
+  static constexpr uint64_t kChatPendingTimeoutMs = 1000;
+
   // Set by the game loop: consume keys only while a match is running.
-  void setInGame(bool v) { inGame_.store(v); }
-  void setGameWindow(HWND w) { gameWindow_.store(w); }
+  void setInGame(bool v) {
+    if (inGame_.exchange(v) != v) {
+      if (!v) {
+        chatPendingToken_.fetch_add(1);
+        chat_.store(ChatState::Closed);
+      }
+      invalidateKeyRepeats();
+    }
+  }
+
+  void setGameWindow(HWND w) {
+    if (gameWindow_.exchange(w) != w) {
+      cancelChatPending();
+      invalidateKeyRepeats();
+    }
+  }
+  bool isGameFocused() const {
+    const HWND game = gameWindow_.load();
+    return game != nullptr && GetForegroundWindow() == game;
+  }
+  ChatState chatState() const { return chat_.load(); }
+  uint32_t chatPendingToken() const { return chatPendingToken_.load(); }
+  // Transitions Pending -> Open once StarCraft's memory confirms chat opened
+  // for the matching F7 attempt token. Returns false if pending was cancelled
+  // or superseded by a newer attempt.
+  bool confirmChatOpen(uint32_t token) {
+    if (token == 0 || chatPendingToken_.load() != token) return false;
+    ChatState expected = ChatState::Pending;
+    if (!chat_.compare_exchange_strong(expected, ChatState::Open)) return false;
+    invalidateKeyRepeats();
+    return true;
+  }
+  // Transitions Pending -> Closed unconditionally (hook-side cancellation,
+  // focus/window/mode change, or match end). Advances the token so any stale
+  // ChatPending event still sitting in the queue is ignored.
+  bool cancelChatPending() {
+    ChatState expected = ChatState::Pending;
+    if (!chat_.compare_exchange_strong(expected, ChatState::Closed)) return false;
+    chatPendingToken_.fetch_add(1);
+    invalidateKeyRepeats();
+    return true;
+  }
+  // Transitions Pending -> Closed only if `token` is still the active attempt.
+  bool cancelChatPending(uint32_t token) {
+    if (token == 0 || chatPendingToken_.load() != token) return false;
+    return cancelChatPending();
+  }
   // While BlindCraft's setup menu is open over StarCraft, take every key.
-  void setCaptureAll(bool v) { captureAll_.store(v); }
+  void setCaptureAll(bool v) {
+    if (captureAll_.exchange(v) != v) invalidateKeyRepeats();
+  }
   // Set on every frame of a screen being read. It lapses by itself when the
   // frames stop, as they do while a film plays or a mission loads, so the
   // keys that skip a film reach StarCraft.
   void setStarCraftKeys(StarCraftKeys v) {
     starCraftKeysMs_.store(GetTickCount64());
-    starCraftKeys_.store(v);
+    if (starCraftKeys_.exchange(v) != v) invalidateKeyRepeats();
   }
-  // Sound RTS controls (the default): F7 opens chat, Shift+Enter is ours,
-  // and a few Alt shortcuts belong to BlindCraft. Classic: Shift+Enter chats.
-  void setRtsControls(bool v) { rts_.store(v); }
-  // Registers extra Alt+<vk> combinations to capture while Sound RTS controls
-  // are active (populated dynamically from KeyMap triggers). OS-critical keys
-  // (Alt+Tab, Alt+F4) are always excluded so system navigation never breaks.
-  void setExtraAltKeys(const std::array<bool, 256>& vks);
+  // Sound RTS controls (the default): F7 opens chat and Shift+Enter stays ours.
+  // Classic controls: Shift+Enter opens StarCraft's chat line.
+  void setRtsControls(bool v) {
+    if (rts_.exchange(v) != v) {
+      if (!v) cancelChatPending();
+      invalidateKeyRepeats();
+    }
+  }
+  // Registers the exact Alt combinations for the active control scheme; each
+  // virtual key's mask distinguishes the four Ctrl/Shift combinations.
+  // OS-critical shortcuts (Alt+Tab, Alt+F4) are always excluded so system
+  // navigation never breaks.
+  void setCapturedAltKeys(const std::array<uint8_t, 256>& masks);
+  // While the Key bindings menu is capturing a new shortcut, swallow any
+  // non-OS Alt combination (everything except Alt+Tab and Alt+F4) and suspend
+  // chat-start triggers so they reach Session::captureKey() instead of
+  // StarCraft.
+  void setCapturingKey(bool v) {
+    if (capturingKey_.exchange(v) != v) invalidateKeyRepeats();
+  }
+  bool isCapturingKey() const { return capturingKey_.load(std::memory_order_relaxed); }
   // Presses a key in StarCraft as if typed (the hook lets it through).
-  static void typeKey(uint16_t vk);
+  // Returns true if SendInput accepted both the key-down and key-up events.
+  static bool typeKey(uint16_t vk);
+  // Verifies StarCraft is still the foreground window immediately before
+  // synthesizing `vk` so focus changes never send Enter to another app.
+  bool typeKeyIfFocused(uint16_t vk) const;
   bool passthrough() const { return passthrough_.load(); }
-  void setPassthrough(bool v) { passthrough_.store(v); }
+  void setPassthrough(bool v) {
+    if (passthrough_.exchange(v) != v) invalidateKeyRepeats();
+  }
 
+  void invalidateKeyRepeats() { ++repeatEpoch_; }
   bool poll(KeyEvent& out);
 
  private:
   static LRESULT CALLBACK hookProc(int code, WPARAM wParam, LPARAM lParam);
+  friend struct KeyboardHookTest;
   bool handle(WPARAM msg, const KBDLLHOOKSTRUCT& k);  // true = swallow
+  bool route(WPARAM msg, const KBDLLHOOKSTRUCT& k, bool focused, bool ctrl, bool shift, uint64_t now);
+
   void push(const KeyEvent& e);
-  void threadMain();
+  void threadMain(std::promise<bool>& ready);
 
   std::thread thread_;
   std::atomic<DWORD> threadId_{0};
@@ -98,16 +184,19 @@ class KeyboardHook {
   std::atomic<bool> inGame_{false};
   std::atomic<HWND> gameWindow_{nullptr};
   std::atomic<bool> passthrough_{false};
-  std::atomic<bool> chat_{false};
+  std::atomic<ChatState> chat_{ChatState::Closed};
+  std::atomic<uint64_t> chatPendingSinceMs_{0};
+  std::atomic<uint32_t> chatPendingToken_{0};
   std::atomic<bool> captureAll_{false};
+  std::atomic<bool> capturingKey_{false};
   std::atomic<bool> rts_{true};
   std::atomic<StarCraftKeys> starCraftKeys_{StarCraftKeys::None};
   std::atomic<uint64_t> starCraftKeysMs_{0};
-  // Direct lock-free lookup table (one flag per virtual-key code 0..255) of
-  // extra Alt+<vk> shortcuts to capture in RTS mode.
-  std::atomic<bool> extraAltKeys_[256];
-  bool swallowedDown_[256] = {};  // touched only on the hook thread
-  bool held_[256] = {};           // for auto-repeat detection, hook thread only
+  // One mask per virtual key 0..255, published by the game thread.
+  std::atomic<uint8_t> capturedAltKeys_[256];
+  KeyPresses presses_;
+  std::array<bool, 256> modifiers_{};
+  std::atomic<uint32_t> repeatEpoch_{0};
   std::mutex mutex_;
   std::deque<KeyEvent> queue_;
 

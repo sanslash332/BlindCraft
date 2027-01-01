@@ -1,10 +1,11 @@
 // BlindCraft - context-aware, language-cascaded key mapping.
 // SPDX-License-Identifier: MIT
 //
-// Maps logical action identifiers (e.g. "layer.actions", "act.attack",
-// "build.Terran_Barracks", "train.Terran_Marine") to KeyCombos, organized by
-// named contexts (INI sections such as [quick.triggers], [quick.actions],
-// [quick.produce], [quick.build], [quick.build_advanced]).
+// Maps logical action identifiers (e.g. "map.north", "classic.build_menu",
+// "layer.actions", "act.attack", "build.Terran_Barracks", "train.Terran_Marine")
+// to KeyCombos, organized by named contexts (INI sections such as [rts],
+// [classic], [classic.navigate], [classic.select], [quick.triggers],
+// [quick.actions], [quick.produce], [quick.build], [quick.build_advanced]).
 //
 // Design rationale:
 //   - Portable in src/core/ (no Windows or BWAPI dependencies) so it can be
@@ -57,25 +58,48 @@ QuickLayer quickLayerFromTriggerId(const std::string& actionId);
 // internally so user edits in keys.ini are resilient to casing differences.
 class KeyMap {
  public:
+  using AltKeyMasks = std::array<uint8_t, 256>;
+  using ActionKeys = std::set<std::pair<std::string, std::string>>;
+  struct DisplacedKey {
+    std::string context, action;
+    bool swapped = false;
+  };
+  struct FileSnapshot {
+    enum class Status { Missing, Read, Error };
+    Status status = Status::Error;
+    std::string text;
+  };
+
   // Removes all loaded contexts and bindings.
   void clear();
 
-  // Populates built-in defaults (official StarCraft: Brood War hotkeys and
-  // default layer triggers) so the game remains usable even if keymaps/ is absent.
+  // Populates the complete built-in defaults for all contexts ([rts],
+  // [classic], [classic.navigate], [classic.select], [quick.triggers], and
+  // the four StarCraft: Brood War quick-command layers) so the game remains
+  // fully playable even if keymaps/ is absent.
   void loadDefaults();
 
-  // Assigns `combo` to `actionId` within `context`. Any prior binding for the
-  // same `actionId` in `context` is removed first so cascade overrides never
-  // leave stale keys behind.
+  // Replaces the entire binding with one key (including any previous aliases).
   void bind(const std::string& context, const std::string& actionId, const KeyCombo& combo);
 
-  // Removes any binding for `actionId` in `context`.
+  // Replaces or removes one specific key, preserving the order and other keys.
+  // With no old key, add the new key; with no new key, remove the old one.
+  void replaceKey(const std::string& context, const std::string& actionId,
+                  std::optional<KeyCombo> oldKey, std::optional<KeyCombo> newKey);
+  std::vector<DisplacedKey> rebind(const std::string& context, const std::string& action,
+                                   std::optional<KeyCombo> oldKey, const KeyCombo& newKey);
+  // All-or-nothing: reject incomplete/conflicting remaps instead of losing
+  // part of a legacy swap or overriding a user's explicitly assigned action.
+  bool migrateLegacyRts(const std::string& text, const KeyMap& base, const ActionKeys& personal);
+
+  // Removes all keys for `actionId` in `context`.
   void unbind(const std::string& context, const std::string& actionId);
 
-  // Parses INI-formatted keymap text (`[context]` + `actionId = KeyCombo`).
+  // Parses INI keymap text (`[context]` + `actionId = KeyCombo, KeyCombo`).
+  // Each directive replaces the whole list, in order, ignoring duplicate keys.
   // Lines with value "none" or empty unbind the action; malformed combos are
-  // skipped safely. Returns the number of valid directives applied.
-  size_t parse(const std::string& text);
+  // rejected as a whole. Returns the number of valid directives applied.
+  size_t parse(const std::string& text, ActionKeys* specified = nullptr);
 
   // Loads and applies a UTF-8 keymap file on top of current bindings.
   // Returns false if the file cannot be read or exceeds safety size limits.
@@ -97,7 +121,7 @@ class KeyMap {
   // What this map changes from `base`, as keymap text: each changed action
   // with its key, "none" for one this map leaves without a key. This is what
   // the Key bindings menu writes to the player's file.
-  std::string overridesText(const KeyMap& base) const;
+  std::string overridesText(const KeyMap& base, const ActionKeys& keep = {}) const;
 
   // The player's own keys file for one language: keys/<code>.ini under
   // `keysDir`; "" for an unsafe code.
@@ -106,24 +130,31 @@ class KeyMap {
   // Writes `text` to `path` through a temporary file, so a crash never
   // leaves half a file. Makes the folder if need be.
   static bool writeFile(const std::string& path, const std::string& text);
+  static FileSnapshot readFile(const std::string& path);
+  // Replaces only the file we loaded (or creates an absent file). Advances the
+  // snapshot on success so callers can continue editing without rereading.
+  static bool savePersonalFile(const std::string& path, FileSnapshot& loaded, const std::string& text);
 
   // The comment block at the top of a player's keys file.
   static std::string userFileHeader(const std::string& languageName);
 
-  // Returns all normalized (lowercase) actionIds bound to `combo` in `context`.
+  // All normalized action IDs bound to `combo` in `context`, oldest first.
+  // Fixed contexts can prefer the last assignment; quick layers use unit availability.
   std::vector<std::string> actionsFor(const std::string& context, const KeyCombo& combo) const;
 
-  // Returns the KeyCombo bound to `actionId` in `context`, if any.
+  // Returns the first (primary) KeyCombo bound to the action, if any.
   std::optional<KeyCombo> keyFor(const std::string& context, const std::string& actionId) const;
+
+  // Returns all KeyCombos bound to the action, in their configured order.
+  std::vector<KeyCombo> keysFor(const std::string& context, const std::string& actionId) const;
 
   // Returns every bound (context, actionId) pair currently stored in this KeyMap.
   // Useful for balance diagnostics and auditing keymap completeness.
   std::set<std::pair<std::string, std::string>> allActionKeys() const;
 
-  // Returns a 256-entry lookup table marking every virtual-key code (0..255)
-  // that appears with `alt == true` in `context`. Passed to KeyboardHook so
-  // custom Alt triggers are captured dynamically without hardcoding.
-  std::array<bool, 256> altVksInContext(const std::string& context) const;
+  // Each virtual key has a mask of its bound Alt, Ctrl+Alt, Shift+Alt and
+  // Ctrl+Shift+Alt combinations (see altModifierBit()).
+  AltKeyMasks altKeyMasksInContext(const std::string& context) const;
 
   // Creates the player's keys file with the explanatory header if it does
   // not exist yet. Never overwrites one. True if it exists or was created.
@@ -134,12 +165,25 @@ class KeyMap {
   static bool isValidLangCode(const std::string& code);
 
  private:
+  void setKeys(const std::string& context, const std::string& actionId,
+               const std::vector<KeyCombo>& keys);
+  const std::vector<KeyCombo>* findKeys(const std::string& context, const std::string& actionId) const;
+
   struct ContextBindings {
-    std::map<std::string, uint32_t> actionToCode;
+    std::map<std::string, std::vector<KeyCombo>> actionToKeys;
     std::map<uint32_t, std::vector<std::string>> codeToActions;
+    std::vector<std::string> assignmentOrder;
   };
 
   std::map<std::string, ContextBindings> contexts_;
 };
+
+struct QuickMatch {
+  size_t index;
+  bool ambiguous;
+};
+// The same available order may be listed twice; different available orders
+// sharing the key are ambiguous. index == available.size() means no match.
+QuickMatch matchQuickOrder(const std::vector<std::string>& wanted, const std::vector<std::string>& available);
 
 }  // namespace bc

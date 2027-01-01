@@ -13,18 +13,31 @@ struct Named {
   const char* name;
 };
 
-// Windows virtual-key codes (winuser.h), so this builds without Windows.
+// Human-readable names for non-alphanumeric, non-function keys, referencing
+// the canonical bc::vkey constants defined in KeyCombo.h.
 const Named kNames[] = {
-    {0x08, "Backspace"}, {0x09, "Tab"}, {0x0D, "Enter"}, {0x13, "Pause"}, {0x1B, "Escape"},
-    {0x20, "Space"}, {0x21, "Page Up"}, {0x22, "Page Down"}, {0x23, "End"}, {0x24, "Home"},
-    {0x25, "Left"}, {0x26, "Up"}, {0x27, "Right"}, {0x28, "Down"}, {0x2D, "Insert"}, {0x2E, "Delete"},
-    {0x60, "Keypad 0"}, {0x61, "Keypad 1"}, {0x62, "Keypad 2"}, {0x63, "Keypad 3"}, {0x64, "Keypad 4"},
-    {0x65, "Keypad 5"}, {0x66, "Keypad 6"}, {0x67, "Keypad 7"}, {0x68, "Keypad 8"}, {0x69, "Keypad 9"},
-    {0x6A, "Keypad Star"}, {0x6B, "Keypad Plus"}, {0x6D, "Keypad Minus"}, {0x6E, "Keypad Dot"},
-    {0x6F, "Keypad Slash"},
-    {0xBA, "Semicolon"}, {0xBB, "Equals"}, {0xBC, "Comma"}, {0xBD, "Minus"}, {0xBE, "Period"},
-    {0xBF, "Slash"}, {0xC0, "Backquote"}, {0xDB, "Left Bracket"}, {0xDC, "Backslash"},
-    {0xDD, "Right Bracket"}, {0xDE, "Apostrophe"},
+    {vkey::Backspace, "Backspace"},   {vkey::Tab, "Tab"},
+    {vkey::Return, "Enter"},          {vkey::Pause, "Pause"},
+    {vkey::Escape, "Escape"},         {vkey::Space, "Space"},
+    {vkey::PageUp, "Page Up"},        {vkey::PageDown, "Page Down"},
+    {vkey::End, "End"},               {vkey::Home, "Home"},
+    {vkey::Left, "Left"},             {vkey::Up, "Up"},
+    {vkey::Right, "Right"},           {vkey::Down, "Down"},
+    {vkey::Insert, "Insert"},         {vkey::Delete, "Delete"},
+    {vkey::Keypad0, "Keypad 0"},      {vkey::Keypad1, "Keypad 1"},
+    {vkey::Keypad2, "Keypad 2"},      {vkey::Keypad3, "Keypad 3"},
+    {vkey::Keypad4, "Keypad 4"},      {vkey::Keypad5, "Keypad 5"},
+    {vkey::Keypad6, "Keypad 6"},      {vkey::Keypad7, "Keypad 7"},
+    {vkey::Keypad8, "Keypad 8"},      {vkey::Keypad9, "Keypad 9"},
+    {vkey::KeypadStar, "Keypad Star"},   {vkey::KeypadPlus, "Keypad Plus"},
+    {vkey::KeypadMinus, "Keypad Minus"}, {vkey::KeypadDot, "Keypad Dot"},
+    {vkey::KeypadSlash, "Keypad Slash"},
+    {vkey::Semicolon, "Semicolon"},   {vkey::Equals, "Equals"},
+    {vkey::Comma, "Comma"},           {vkey::Minus, "Minus"},
+    {vkey::Period, "Period"},         {vkey::Slash, "Slash"},
+    {vkey::Backquote, "Backquote"},   {vkey::LeftBracket, "Left Bracket"},
+    {vkey::Backslash, "Backslash"},   {vkey::RightBracket, "Right Bracket"},
+    {vkey::Apostrophe, "Apostrophe"},
 };
 
 bool same(const std::string& a, const char* b) {
@@ -38,11 +51,47 @@ bool same(const std::string& a, const char* b) {
 
 std::string keyName(uint16_t vk) {
   if ((vk >= '0' && vk <= '9') || (vk >= 'A' && vk <= 'Z')) return std::string(1, static_cast<char>(vk));
-  if (vk >= 0x70 && vk <= 0x7B) return "F" + std::to_string(vk - 0x70 + 1);
+  if (vk >= vkey::F1 && vk <= vkey::F12) return "F" + std::to_string(vk - vkey::F1 + 1);
   for (const auto& n : kNames)
     if (n.vk == vk) return n.name;
   return {};
 }
+
+bool isModifierKey(uint16_t vk) {
+  switch (vk) {
+    case vkey::Shift:
+    case vkey::LShift:
+    case vkey::RShift:
+    case vkey::Control:
+    case vkey::LControl:
+    case vkey::RControl:
+    case vkey::Menu:
+    case vkey::LMenu:
+    case vkey::RMenu:
+    case vkey::LWin:
+    case vkey::RWin:
+    case vkey::Apps:
+    case vkey::Capital:
+    case vkey::NumLock:
+    case vkey::Scroll:
+      return true;
+    default:
+      return false;
+  }
+}
+
+bool isOsAltReserved(uint16_t vk) { return vk == vkey::Tab || vk == vkey::F4; }
+
+bool isReservedSystemKey(const KeyCombo& k) {
+  if (k.vk == vkey::F10 || k.vk == vkey::F11 || k.vk == vkey::F7 || k.vk == vkey::Escape || k.vk == vkey::Snapshot) {
+    return true;
+  }
+  if (k.alt && isOsAltReserved(k.vk)) return true;
+  if (k.ctrl && k.shift && (k.vk == vkey::F1 || k.vk == vkey::F2)) return true;
+  return false;
+}
+
+bool isClassicChatKey(const KeyCombo& k) { return k.vk == vkey::Return && k.shift && !k.ctrl && !k.alt; }
 
 std::string KeyCombo::name() const {
   const std::string key = keyName(vk);
@@ -80,7 +129,7 @@ bool KeyCombo::parse(const std::string& text, KeyCombo& out) {
       n = n * 10 + (rest[i] - '0');
     }
     if (n < 1 || n > 12) return false;
-    k.vk = static_cast<uint16_t>(0x70 + n - 1);
+    k.vk = static_cast<uint16_t>(vkey::F1 + n - 1);
     out = k;
     return true;
   }

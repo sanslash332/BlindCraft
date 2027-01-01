@@ -24,6 +24,8 @@
 #include <memory>
 #include <string>
 
+#include "core/ChatPending.h"
+#include "core/KeyCombo.h"
 #include "core/KeyMap.h"
 #include "game/Context.h"
 #include "game/MenuReader.h"
@@ -137,7 +139,7 @@ bool connect(Context& ctx, KeyWindow& in, HANDLE ownProcess) {
       ctx.announce("STILL_WAITING");
     }
     KeyEvent k;
-    if (in.poll(k, 500) && k.vk == VK_ESCAPE) return false;
+    if (in.poll(k, 500) && k.vk == vkey::Escape) return false;
   }
   ctx.say("CONNECTED");
   return true;
@@ -309,6 +311,9 @@ int run(int argc, char** argv) {
   };
 
   std::unique_ptr<Session> session;
+  PendingChatOpener pendingChat{KeyboardHook::kChatPendingTimeoutMs};
+  uint32_t pendingChatToken = 0;
+  bool pendingChatSentEnter = false;
   bool wasInGame = false;
   std::string result;    // of the match that ended at endedMs
   uint64_t endedMs = 0;  // 0: already said
@@ -317,6 +322,10 @@ int run(int argc, char** argv) {
     BWAPI::BWAPIClient.update();
     ctx.nowMs = nowMs();
     if (!BWAPI::BWAPIClient.isConnected()) {
+      pendingChat.cancel();
+      pendingChatToken = 0;
+      pendingChatSentEnter = false;
+      ctx.keys.cancelChatPending();
       session.reset();
       screens.rest();
       ctx.keys.setInGame(false);
@@ -352,6 +361,7 @@ int run(int argc, char** argv) {
         if (IsIconic(w)) ShowWindow(w, SW_RESTORE);
         SetForegroundWindow(w);
         ctx.keys.setGameWindow(w);
+        ctx.starcraft.attach(w, ownProcess);
       }
       bool sawStart = false;
       for (const auto& e : BWAPI::Broodwar->getEvents())
@@ -363,6 +373,10 @@ int run(int argc, char** argv) {
       for (const auto& e : BWAPI::Broodwar->getEvents()) session->onEvent(e);
     }
     if (!inGame && wasInGame) {
+      pendingChat.cancel();
+      pendingChatToken = 0;
+      pendingChatSentEnter = false;
+      ctx.keys.cancelChatPending();
       endedMs = ctx.nowMs;
       result = session ? session->result() : std::string();
       session.reset();
@@ -390,17 +404,89 @@ int run(int argc, char** argv) {
     while (ctx.keys.poll(k)) {
       if (setup.isOpen()) {
         setup.key(k);
-      } else if (session && screens.reading() && k.kind == KeyEvent::Kind::Key) {
+      } else if (k.kind == KeyEvent::Kind::ChatPending) {
+        // Sound RTS F7: ignore stale queued events from an already-cancelled
+        // attempt (prevents double SendInput(Enter) on F7 -> Esc -> F7 within
+        // one frame); otherwise clear Session modal state, verify focus &
+        // StarCraft memory before sending Enter, and wait for 0x0068C144 != 0.
+        if (!session || ctx.keys.chatState() != KeyboardHook::ChatState::Pending ||
+            k.token == 0 || k.token != ctx.keys.chatPendingToken()) {
+          continue;
+        }
+        session->onKey(k);
+        pendingChatToken = k.token;
+        pendingChatSentEnter = false;
+        switch (pendingChat.begin(ctx.nowMs, ctx.keys.isGameFocused(), ctx.starcraft.chatOpen())) {
+          case PendingChatOpener::Decision::SendEnter:
+            if (ctx.keys.typeKeyIfFocused(vkey::Return)) {
+              pendingChatSentEnter = true;
+            } else {
+              pendingChat.cancel();
+              if (ctx.keys.cancelChatPending(pendingChatToken)) ctx.audio.error();
+              pendingChatToken = 0;
+            }
+            break;
+          case PendingChatOpener::Decision::ConfirmOpen:
+            if (ctx.keys.confirmChatOpen(pendingChatToken)) session->onKey(KeyEvent{KeyEvent::Kind::ChatStarted});
+            pendingChatToken = 0;
+            break;
+          case PendingChatOpener::Decision::Cancel:
+            if (ctx.keys.cancelChatPending(pendingChatToken)) ctx.audio.error();
+            pendingChatToken = 0;
+            break;
+          case PendingChatOpener::Decision::None:
+            break;
+        }
+      } else if (session && k.kind != KeyEvent::Kind::Key) {
+        // PassthroughOn/Off and ChatStarted/Ended always reach Session, even
+        // while a native StarCraft dialog is being read.
+        session->onKey(k);
+      } else if (session && k.vk == vkey::F2 && k.ctrl && k.shift && !k.alt) {
+        // Global bug report (or KB_RESERVED while capturing in Key bindings),
+        // taking precedence over native-dialog reading so it never re-reads
+        // the screen as plain F2.
+        session->onKey(k);
+      } else if (session && !ctx.keys.isCapturingKey() && screens.reading() && k.kind == KeyEvent::Kind::Key) {
         screens.key(k);
       } else if (session) {
-        if (k.kind == KeyEvent::Kind::ChatStarted && k.vk == VK_F7) KeyboardHook::typeKey(VK_RETURN);
         session->onKey(k);
-      } else if (k.vk == VK_F9) {
+      } else if (k.vk == vkey::F9) {
         screens.rest();
         ctx.keys.setCaptureAll(true);
         setup.open(true);
       } else {
         screens.key(k);
+      }
+    }
+    if (pendingChat.active()) {
+      const bool hookPending = ctx.keys.chatState() == KeyboardHook::ChatState::Pending &&
+                               ctx.keys.chatPendingToken() == pendingChatToken;
+      const auto chatOpen = ctx.starcraft.chatOpen();
+      const bool focused = ctx.keys.isGameFocused();
+      switch (pendingChat.poll(ctx.nowMs, inGame && session != nullptr && !setup.isOpen(), hookPending, focused,
+                               chatOpen)) {
+        case PendingChatOpener::Decision::ConfirmOpen:
+          if (session && ctx.keys.confirmChatOpen(pendingChatToken))
+            session->onKey(KeyEvent{KeyEvent::Kind::ChatStarted});
+          pendingChatToken = 0;
+          pendingChatSentEnter = false;
+          break;
+        case PendingChatOpener::Decision::Cancel: {
+          const bool timedOutOrFailed = ctx.keys.cancelChatPending(pendingChatToken);
+          // If Enter was already synthesized and StarCraft opened its chat box
+          // right as the player cancelled with Escape (or on timeout), close
+          // the orphaned chat box so StarCraft and BlindCraft stay in sync.
+          if (pendingChatSentEnter && focused && chatOpen && *chatOpen) {
+            ctx.keys.typeKeyIfFocused(vkey::Escape);
+          }
+          if (timedOutOrFailed) ctx.audio.error();
+          pendingChatToken = 0;
+          pendingChatSentEnter = false;
+          break;
+        }
+        case PendingChatOpener::Decision::None:
+        case PendingChatOpener::Decision::SendEnter:
+          break;
       }
     }
     if (session) session->onFrame();

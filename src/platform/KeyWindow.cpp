@@ -5,6 +5,8 @@
 
 #include <algorithm>
 
+#include "../core/KeyCombo.h"
+
 namespace bc {
 
 namespace {
@@ -53,13 +55,13 @@ LRESULT CALLBACK KeyWindow::wndProc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_KEYDOWN:
     case WM_SYSKEYDOWN: {
       const WORD vk = static_cast<WORD>(wp);
-      const bool alt = (GetKeyState(VK_MENU) & 0x8000) != 0;
-      if (alt || vk == VK_SHIFT || vk == VK_CONTROL || vk == VK_MENU) break;  // Alt+F4, Alt+Tab etc.
+      const bool alt = (GetKeyState(vkey::Menu) & 0x8000) != 0;
+      if (alt || isModifierKey(vk)) break;  // Alt+F4, Alt+Tab etc.
       if (self && self->keys_.size() < kMaxKeys) {
         KeyEvent e;
         e.vk = vk;
-        e.ctrl = (GetKeyState(VK_CONTROL) & 0x8000) != 0;
-        e.shift = (GetKeyState(VK_SHIFT) & 0x8000) != 0;
+        e.ctrl = (GetKeyState(vkey::Control) & 0x8000) != 0;
+        e.shift = (GetKeyState(vkey::Shift) & 0x8000) != 0;
         e.repeat = (lp & (1 << 30)) != 0;
         self->keys_.push_back(e);
       }
@@ -76,7 +78,7 @@ LRESULT CALLBACK KeyWindow::wndProc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
       if (self) {
         if (self->edit_) self->editResult_ = -1;
         KeyEvent e;
-        e.vk = VK_ESCAPE;
+        e.vk = vkey::Escape;
         self->keys_.push_back(e);
       }
       return 0;
@@ -87,8 +89,8 @@ LRESULT CALLBACK KeyWindow::wndProc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
 
 LRESULT CALLBACK KeyWindow::editProc(HWND w, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR ref) {
   auto* self = reinterpret_cast<KeyWindow*>(ref);
-  if (msg == WM_KEYDOWN && (wp == VK_RETURN || wp == VK_ESCAPE)) {
-    self->editResult_ = wp == VK_RETURN ? 1 : -1;
+  if (msg == WM_KEYDOWN && (wp == vkey::Return || wp == vkey::Escape)) {
+    self->editResult_ = wp == vkey::Return ? 1 : -1;
     return 0;
   }
   if (msg == WM_CHAR && (wp == L'\r' || wp == 27)) return 0;  // no beep
