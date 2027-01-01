@@ -52,7 +52,7 @@ class GameSetup {
 
   // Opens the setup menu. `inStarCraft` is true when opened with F9 from
   // StarCraft's menus rather than before StarCraft starts.
-  void open(bool inStarCraft);
+  void open(bool inStarCraft, bool recoverAutoMenu = false);
   bool isOpen() const { return menus_.isOpen(); }
   void key(const KeyEvent& k) { menus_.key(k); }
 
@@ -67,6 +67,10 @@ class GameSetup {
   std::string describe(const GameChoice& c) const;
 
  private:
+  // Read a normalized snapshot without rewriting the saved setup. The caller
+  // may request a notice to announce when it presents "Play again".
+  GameChoice loadChoice(std::string* notice) const;
+  void normalizeChoice(GameChoice& c, std::string* notice) const;
   void chooseCampaign();
   void chooseMap(std::shared_ptr<GameChoice> c);
   void chooseRace(std::shared_ptr<GameChoice> c);
@@ -75,7 +79,7 @@ class GameSetup {
   void chooseGameType(std::shared_ptr<GameChoice> c);
   void choosePlayers(std::shared_ptr<GameChoice> c);
   void confirm(std::shared_ptr<GameChoice> c, bool onToggle = false);
-  void finish(const GameChoice& c);
+  void finish(const GameChoice& c, bool saveChoice = true);
   void remember(const GameChoice& c);
   std::string raceLabel(const std::string& race) const;
   void appendLog(const std::string& line) const;

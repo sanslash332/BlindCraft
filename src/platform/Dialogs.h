@@ -15,6 +15,7 @@
 #include <string>
 #include <vector>
 
+#include "../core/MenuLayout.h"
 #include "Win.h"
 
 namespace bc {
@@ -43,16 +44,29 @@ struct DialogControl {
   std::string text;    // cleaned: no colour codes, no hotkey letter in front
   bool checked = false;
   std::vector<std::string> entries;  // List and Combo
+  bool entriesReadable = true;       // distinguish a failed read from an empty list
   int selected = -1;
-  int firstShown = 0, rowHeight = 0, rowsShown = 0;  // List: what is scrolled into view
+  int current = -1;  // committed entry; selected may be a temporary mouse highlight
+  uint8_t direction = 0;  // bDirection bit 0: combo expands upwards
+  int firstShown = 0, rowHeight = 0, rowsShown = 0;  // what is scrolled into view
 
+  // Converts the inclusive bounds read from StarCraft to MenuLayout's
+  // half-open bounds, so the last row doesn't lose its bottom pixel.
+  MenuLayout::Rect layoutRect() const;
   bool visible() const { return (flags & 0x8) != 0; }
   bool disabled() const { return (flags & 0x2) != 0; }
+  // Classic sets/clears this bit on the edit control when activating its
+  // text input; the parent's active child is not the same signal.
+  bool editActive() const { return type == Type::Edit && (flags & 0x40000000) != 0; }
   bool isButton() const {
     return type == Type::DefaultButton || type == Type::Button || type == Type::HighlightButton;
   }
   bool isOption() const { return type == Type::Option || type == Type::CheckBox; }
-  bool isList() const { return type == Type::List || type == Type::Combo; }
+  bool isListBox() const { return type == Type::List; }
+  bool isCombo() const { return type == Type::Combo; }
+  bool comboOpen() const { return isCombo() && (flags & 0x00100000) != 0; }  // BWAPI CTRL_TOP
+  // Both controls have the same entry layout even when their behavior differs.
+  bool hasEntries() const { return isListBox() || isCombo(); }
   bool isText() const { return type == Type::TextLeft || type == Type::TextRight || type == Type::TextCentre; }
 };
 

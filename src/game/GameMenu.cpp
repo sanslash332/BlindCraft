@@ -54,7 +54,12 @@ void Session::openGameMenu() {
     game.items.push_back({ctx_.t("GM_SLOWER"), [this] { changeSpeed(-1); }, true});
   }
   if (!replay) {
-    game.items.push_back({ctx_.t("GM_STARCRAFT_MENU"), [] { KeyboardHook::typeKey(vkey::F10); }});
+    game.items.push_back({ctx_.t("GM_STARCRAFT_MENU"), [this] {
+      if (!ctx_.keys.openNativeGameMenu()) {
+        ctx_.audio.error();
+        ctx_.say("SCREEN_UNAVAILABLE");
+      }
+    }});
   }
   if (!multi && !replay) {
     game.items.push_back({ctx_.t("GM_RESTART"), [this] {

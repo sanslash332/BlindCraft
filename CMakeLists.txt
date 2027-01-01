@@ -36,9 +36,12 @@ add_library(blindcraft_core STATIC
   src/core/Config.cpp
   src/core/Direction.cpp
   src/core/EventBatcher.cpp
+  src/core/GameSetupRules.cpp
   src/core/IniFile.cpp
   src/core/IsoImage.cpp
   src/core/Lang.cpp
+  src/core/MenuCombo.cpp
+  src/core/MenuLayout.cpp
   src/core/MoveSound.cpp
   src/core/Triggers.cpp
   src/core/Names.cpp

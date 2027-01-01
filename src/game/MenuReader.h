@@ -15,9 +15,13 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
+#include "../core/MenuCombo.h"
+#include "../core/MenuFocusAttempt.h"
+#include "../core/MenuHistory.h"
 #include "../platform/Dialogs.h"
 #include "Context.h"
 
@@ -39,6 +43,8 @@ class MenuReader {
   // True while a screen is being read and wants the keys.
   bool reading() const { return !shown_.items.empty(); }
   void key(const KeyEvent& k);
+  // Commit a prepared combo release only after queued keyboard input is handled.
+  void flushComboRelease();
 
   // Goes from the main menu to a campaign, 1 (Rebel Yell) to 6 (The Queen of
   // Blades), stopping only for what the player has to decide.
@@ -66,7 +72,23 @@ class MenuReader {
     }
   };
 
-  View look(bool inMatch) const;
+  struct ComboChange {
+    uint32_t dialog, control;
+    HWND window;
+    MenuCombo transition;
+    std::vector<int> tabs{};
+  };
+
+  View look(const std::vector<GameDialog>& dialogs, bool inMatch, Screen screen) const;
+  bool advanceCombo(View& front);
+  void changeCombo(uint16_t key);
+  void cancelCombo(int tab);
+  void finishCombo(MenuCombo::Action result, View& front);
+  void refreshFocusedCombo(const View& live);
+  void syncEditFocus(const View& live);
+  void syncLobbyHistory(const View& live);
+  std::string historyValue() const;
+  void focusChanged();
   void joinScores(View& v) const;
   void frame(bool inMatch, uint64_t settleMs);
   void show(View v);
@@ -74,6 +96,7 @@ class MenuReader {
   bool travel(const View& v);
 
   std::string label(const View& v, const DialogControl& c) const;
+  std::string entryValue(const DialogControl& c) const;
   std::string describe(size_t item) const;
   std::string texts(const View& v) const;
   static bool quiet(const View& v, const DialogControl& c);
@@ -84,9 +107,11 @@ class MenuReader {
   void speakScreen(bool interrupt);
   void speakItem(bool interrupt = true);
   void move(int dir, bool usableOnly);
+  void applyMove(MenuLayout::CursorMove next, bool interrupt);
   void activate();
   void press(const DialogControl& c);
-  void click(int x, int y);
+  bool click(int x, int y, HWND window = nullptr);
+  void abortClick();
   void work();  // carries out the click, a step at a time
   StarCraftKeys wantedKeys() const;
 
@@ -98,11 +123,22 @@ class MenuReader {
   uint64_t lastLookMs_ = 0;
   bool acted_ = false;      // a key was pressed since the last announcement
   bool explained_ = false;  // the keys were explained once
+  bool frontCurrent_ = false;
+  bool editActive_ = false;  // from the latest native snapshot, not the speech snapshot
+  std::optional<ComboChange> combo_;
+  std::optional<MenuLayout::Point> comboRelease_;
+  bool popupOpen_ = false;
+  MenuFocusAttempt focusAttempt_;
+  MenuHistory history_;
+  uint32_t historyDialog_ = 0, historyList_ = 0;
+  bool historyAvailable_ = false;
 
   struct Click {
     int x = 0, y = 0;
     int step = 0;  // 0: none
     uint64_t atMs = 0;
+    HWND window = nullptr;  // a combo/focus click must not cross windows
+    LPARAM downAt = 0;
   } click_;
 
   int campaign_ = 0;  // being travelled to
