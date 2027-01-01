@@ -119,6 +119,11 @@ GameChoice GameSetup::lastChoice() const {
   c.enemyRace = cfg.getString("setup_enemy_race", "Random");
   c.gameType = cfg.getString("setup_game_type", "MELEE");
   c.gameTypeExtra = cfg.getString("setup_game_type_extra", "");
+  // An older setup may remember a team type for a game against the computer.
+  if (!gameTypeAllowed(c.mode, c.gameType)) {
+    c.gameType = "MELEE";
+    c.gameTypeExtra.clear();
+  }
   c.minPlayers = cfg.getInt("setup_min_players", 2, 2, 8);
   c.autoRestart = cfg.getBool("setup_auto_restart", false);
   c.campaign = cfg.getInt("setup_campaign", 1, 1, 6);
@@ -319,14 +324,27 @@ void GameSetup::chooseEnemyRace(std::shared_ptr<GameChoice> c) {
   menus_.push(std::move(m));
 }
 
+// StarCraft's single-player Custom Game has no team games: Top vs Bottom and
+// the Team types need other people, so only LAN games offer them. Picking
+// one for a game against the computer makes the game fail to start.
+bool gameTypeAllowed(GameChoice::Mode mode, const std::string& type) {
+  if (type == "MELEE" || type == "FREE_FOR_ALL" || type == "ONE_ON_ONE" || type == "USE_MAP_SETTINGS") return true;
+  return mode == GameChoice::Mode::Host && (type == "TOP_VS_BOTTOM" || type == "TEAM_MELEE");
+}
+
 void GameSetup::chooseGameType(std::shared_ptr<GameChoice> c) {
   static const char* types[] = {"MELEE", "FREE_FOR_ALL", "ONE_ON_ONE", "USE_MAP_SETTINGS",
                                 "TOP_VS_BOTTOM", "TEAM_MELEE"};
+  if (!gameTypeAllowed(c->mode, c->gameType)) {
+    c->gameType = "MELEE";
+    c->gameTypeExtra.clear();
+  }
   Menu m;
   m.title = ctx_.t("SETUP_CHOOSE_GAME_TYPE");
   MenuPage page{m.title, {}};
   for (const char* t : types) {
     const std::string type = t;
+    if (!gameTypeAllowed(c->mode, type)) continue;
     page.items.push_back({ctx_.t("GAMETYPE_" + type), [this, c, type] {
       c->gameType = type;
       // Team games need the team split StarCraft shows below the type.

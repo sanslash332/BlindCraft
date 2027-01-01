@@ -40,6 +40,10 @@ struct GameChoice {
   int campaign = 1;         // 1 Rebel Yell ... 6 The Queen of Blades
 };
 
+// Whether StarCraft offers a game type (bwapi.ini's name, "TOP_VS_BOTTOM")
+// for this kind of game: the team types only for LAN games.
+bool gameTypeAllowed(GameChoice::Mode mode, const std::string& type);
+
 // Lists *.scm and *.scx under <scDir>\maps (not replays), sorted by folder
 // then name. At most 5000 maps and 6 folder levels.
 std::vector<MapEntry> findMaps(const std::string& scDir);

@@ -2,6 +2,14 @@
 
 Release notes are taken from the section matching the tag.
 
+## v0.1.0-alpha.53
+
+- **Custom games only offer the game types StarCraft allows against the
+  computer** (issue #5, reported by sanslash332): Melee, Free For All, One
+  on One and Use Map Settings. Top vs Bottom and Team Melee need other
+  players, so only LAN games list them; a setup remembered with one of them
+  goes back to Melee instead of failing to start.
+
 ## v0.1.0-alpha.52
 
 - **Annoyed units, as in StarCraft**: Space now makes the unit you command
