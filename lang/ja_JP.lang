@@ -994,6 +994,7 @@ ADDON_MOVING={1} の隣に {0} を建てる場所がありません: 右側に {
 ADDON_GAVE_UP={1} は {0} を建てるために移動できませんでした
 
 # ---- what the mission waits for (F9, Ctrl+F9)
+MISSION_COUNTDOWN=カウントダウン: 残り {0}。
 MISSION_WAITING=次のステップ: {0}。
 MISSION_TO_WIN=勝利条件: {0}。
 MISSION_BY_ITSELF=ミッションは自動で進みます。今はすることはありません。

@@ -173,7 +173,7 @@ void Session::openMapInfo() {
     page.items.push_back({page.items.empty() ? ctx_.t("MAP_OBJECTIVES", {line}) : line, nullptr});
   }
   // The next step, from the map's triggers; Enter goes where it's needed.
-  if (!mission_.empty()) {
+  if (!mission_.empty() || Broodwar->countdownTimer() > 0) {
     TilePosition go;
     std::string waiting = missionWaiting(&go);
     if (!go.isValid()) {

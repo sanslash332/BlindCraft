@@ -1416,6 +1416,7 @@ ADDON_MOVING=No hay espacio para un {0} junto a {1}: {2} estorba a su derecha. D
 ADDON_GAVE_UP={1} no pudo moverse para construir su {0}
 
 # ---- what the mission waits for (F9, Ctrl+F9)
+MISSION_COUNTDOWN=Cuenta regresiva: quedan {0}.
 MISSION_WAITING=Siguiente paso: {0}.
 MISSION_TO_WIN=Para ganar: {0}.
 MISSION_BY_ITSELF=La misión sigue sola; aún no tienes nada que hacer.

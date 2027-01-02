@@ -633,6 +633,7 @@ MAP_ABOUT=About this map
 MAP_OBJECTIVES=Objectives: {0}
 
 # ---- what the mission waits for (F9, Ctrl+F9)
+MISSION_COUNTDOWN=Countdown: {0} left.
 MISSION_WAITING=Next step: {0}.
 MISSION_TO_WIN=To win: {0}.
 MISSION_BY_ITSELF=The mission goes on by itself; nothing for you to do yet.

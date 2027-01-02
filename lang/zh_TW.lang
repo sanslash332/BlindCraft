@@ -994,6 +994,7 @@ ADDON_MOVING={1}旁邊沒有空間建造{0}：它右邊有{2}擋著。它會升�
 ADDON_GAVE_UP={1}沒能搬過去建造{0}
 
 # ---- what the mission waits for (F9, Ctrl+F9)
+MISSION_COUNTDOWN=倒數計時：還剩 {0}。
 MISSION_WAITING=下一步：{0}。
 MISSION_TO_WIN=獲勝條件：{0}。
 MISSION_BY_ITSELF=任務會自己繼續；你暫時不需要做什麼。

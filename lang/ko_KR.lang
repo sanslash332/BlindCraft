@@ -994,6 +994,7 @@ ADDON_MOVING={1} 옆에 {0}을(를) 지을 자리가 없습니다: 오른쪽에 
 ADDON_GAVE_UP={1}이(가) {0}을(를) 짓기 위해 옮기지 못했습니다
 
 # ---- what the mission waits for (F9, Ctrl+F9)
+MISSION_COUNTDOWN=카운트다운: {0} 남음.
 MISSION_WAITING=다음 단계: {0}.
 MISSION_TO_WIN=승리 조건: {0}.
 MISSION_BY_ITSELF=미션이 알아서 진행됩니다. 아직 할 일이 없습니다.

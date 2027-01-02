@@ -76,10 +76,12 @@ class Session {
   int missionCount(BWAPI::Player p, uint16_t unit, const MapLocation* in) const;
   std::string missionCondition(const TrigCondition& c, BWAPI::TilePosition& go) const;
   std::string missionWaiting(BWAPI::TilePosition* go);
+  std::string missionSteps(BWAPI::TilePosition* go);
   void speakMissionWaiting();
   std::string missionReport();
   MissionScript mission_;
   std::string missionSource_;
+  std::string missionTried_;  // which archives were looked in, for reports
   std::vector<std::string> missionKeys_;  // each trigger's texts, as match keys
   std::vector<bool> missionSeen_;         // triggers whose text StarCraft showed
   int missionLast_ = -1;

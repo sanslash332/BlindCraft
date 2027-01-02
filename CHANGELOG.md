@@ -2,6 +2,44 @@
 
 Release notes are taken from the section matching the tag.
 
+## v0.1.0-alpha.55
+
+- **Mission triggers in CD installs**: BlindCraft looked for the campaign
+  missions only in StarDat.mpq, BrooDat.mpq and patch_rt.mpq, but installs
+  made from the CDs keep them in StarCraft.mpq and BroodWar.mpq, so Ctrl+F9
+  said it couldn't read the triggers. It now looks there too, and bug
+  reports say which archives it tried.
+- **Countdowns**: Ctrl+F9 and the F9 page start with the time left on a
+  mission's countdown ("Countdown: 0:37 left."), the timer StarCraft shows
+  at the top of the screen. Bug reports give it too.
+
+## v0.1.0-alpha.54
+
+- **All keys go through one system** (PR #4, by sanslash332): every key
+  press goes straight to a named action, for Sound RTS, the quick layers
+  and now the Classic controls too.
+  - An action can have several keys (`units.square_both = Shift+S, Alt+S`
+    in your key file). In F10, Settings, Key bindings, choosing an action
+    lets you change one of its keys, add another, or clear them all.
+  - The Classic controls can be changed too, in the menu or in the
+    `[classic]`, `[classic.navigate]` and `[classic.select]` sections.
+  - Holding keys down no longer turns one combination into another.
+  - F7: if StarCraft's chat box doesn't open within a second, BlindCraft
+    takes the keyboard back instead of leaving keys going to the chat.
+  - A key file BlindCraft can't read is announced and left alone, and the
+    standard keys are used.
+  - In a quick layer, a letter that means two different orders your units
+    can both do now does nothing and says so; use the A list for those.
+  - Shift goes backwards in more lists.
+
+## v0.1.0-alpha.53
+
+- **Custom games only offer the game types StarCraft allows against the
+  computer** (issue #5, reported by sanslash332): Melee, Free For All, One
+  on One and Use Map Settings. Top vs Bottom and Team Melee need other
+  players, so only LAN games list them; a setup remembered with one of them
+  goes back to Melee instead of failing to start.
+
 ## v0.1.0-alpha.52
 
 - **Annoyed units, as in StarCraft**: Space now makes the unit you command

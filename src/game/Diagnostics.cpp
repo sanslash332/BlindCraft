@@ -258,6 +258,8 @@ void Session::writeReport() {
       r += "You: " + me->getRace().getName() + ", minerals " + std::to_string(me->minerals()) + ", gas " +
            std::to_string(me->gas()) + "\n";
     r += "BWAPI's last error: " + bwapiError() + "\n";
+    if (Broodwar->countdownTimer() > 0)
+      r += "Countdown timer: " + std::to_string(Broodwar->countdownTimer()) + " seconds left\n";
     r += "\n== Where you are\n";
     if (rts_) r += "Square " + squareName(squareX_, squareY_) + " (size " + std::to_string(squareSize()) + " tiles)\n";
     r += "Cursor tile " + tileReport(cursor_) + "\n";
