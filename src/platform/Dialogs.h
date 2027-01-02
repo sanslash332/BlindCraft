@@ -6,7 +6,7 @@
 // (buttons, lists, text). BWAPI documents their layout for 1.16.1
 // (bwapi/BWAPI/Source/BW/Dialog.h and Offsets.h); this file reads the same
 // structures from outside. It only reads: controls are worked with ordinary
-// mouse messages (game/MenuReader.cpp).
+// mouse messages (platform/NativeInput.cpp).
 #pragma once
 
 #include <cstdint>
@@ -19,16 +19,6 @@
 #include "Win.h"
 
 namespace bc {
-
-// gwGameMode: what the program as a whole is doing.
-enum class GameMode : int { Intro = 0, Run = 3, Menus = 4, Cinematic = 10, Unknown = -1 };
-
-// glGluesMode: which menu screen is up.
-enum class Screen : int {
-  MainMenu = 0, Connect = 2, Lobby = 3, BattleNet = 4, Login = 5, Campaign = 6,
-  BriefingTerran = 7, BriefingZerg = 8, BriefingProtoss = 9, GameList = 10, Create = 11, CreateMulti = 12,
-  Load = 13, ScoreFirst = 14, ScoreLast = 19, ExpansionCampaign = 22, Unknown = -1
-};
 
 struct DialogControl {
   enum class Type : uint16_t {
@@ -53,6 +43,9 @@ struct DialogControl {
   // Converts the inclusive bounds read from StarCraft to MenuLayout's
   // half-open bounds, so the last row doesn't lose its bottom pixel.
   MenuLayout::Rect layoutRect() const;
+  // Converts the inclusive response/hotspot rect (`hot`) to half-open logical
+  // coordinates for MenuLayout::rectCenter().
+  MenuLayout::Rect hotLayoutRect() const;
   bool visible() const { return (flags & 0x8) != 0; }
   bool disabled() const { return (flags & 0x2) != 0; }
   // Classic sets/clears this bit on the edit control when activating its
@@ -77,6 +70,8 @@ struct GameDialog {
   RECT rect{};
   std::vector<DialogControl> controls;
 
+  // Converts the dialog's inclusive native bounds to half-open logical coords.
+  MenuLayout::Rect layoutRect() const;
   bool visible() const { return (flags & 0x8) != 0; }
   const DialogControl* find(int index) const {
     for (const auto& c : controls)

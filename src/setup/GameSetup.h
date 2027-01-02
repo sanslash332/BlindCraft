@@ -38,6 +38,9 @@ struct GameChoice {
   int minPlayers = 2;
   bool autoRestart = false;
   int campaign = 1;         // 1 Rebel Yell ... 6 The Queen of Blades
+
+  // True when BWAPI's [auto_menu] drives StarCraft's Create / CreateMulti screen.
+  bool usesCreateAutoMenu() const { return mode == Mode::Custom || mode == Mode::Host; }
 };
 
 // Lists *.scm and *.scx under <scDir>\maps (not replays), sorted by folder

@@ -32,10 +32,12 @@
 #include "core/KeyPress.h"
 #include "core/MapOverview.h"
 #include "core/MenuCombo.h"
+#include "core/MenuCursor.h"
 #include "core/AutoMenuRecovery.h"
 #include "core/MenuFocusAttempt.h"
 #include "core/MenuHistory.h"
 #include "core/MenuLayout.h"
+#include "core/NativeKeyPolicy.h"
 #include "core/MoveSound.h"
 #include "core/Plural.h"
 #include "core/UnitSounds.h"
@@ -1977,12 +1979,31 @@ static void testGameSetupRules() {
 static void testMenuLayout() {
   const auto usable = [](size_t i) { return i != 1 && i != 3; };
   const int forwardTwice[] = {1, 1}, mixed[] = {1, -1}, backwardsTwice[] = {-1, -1};
-  CHECK(MenuLayout::moveCursor(5, 0, forwardTwice, usable).index == 4);
-  CHECK(MenuLayout::moveCursor(5, 0, mixed, usable).index == 0);
-  CHECK(MenuLayout::moveCursor(5, 0, backwardsTwice, usable).index == 2);
-  const auto wrapped = MenuLayout::moveCursor(5, 2, forwardTwice, usable);
+  CHECK(bc::moveCursor(5, 0, forwardTwice, usable).index == 4);
+  CHECK(bc::moveCursor(5, 0, mixed, usable).index == 0);
+  CHECK(bc::moveCursor(5, 0, backwardsTwice, usable).index == 2);
+  const auto wrapped = bc::moveCursor(5, 2, forwardTwice, usable);
   CHECK(wrapped.index == 0 && wrapped.wrapped);
   using namespace MenuLayout;
+  // Unified StarCraft 1.16.1 native screen schema helpers.
+  CHECK(campaignButton(0) == 0 && campaignButton(7) == 0);
+  CHECK(campaignButton(1) == 7 && campaignButton(3) == 6 && campaignButton(6) == 8);
+  CHECK(campaignOf(bc::Screen::Campaign, 7) == 1 && campaignOf(bc::Screen::Campaign, 8) == 2 &&
+        campaignOf(bc::Screen::Campaign, 6) == 3);
+  CHECK(campaignOf(bc::Screen::ExpansionCampaign, 6) == 4 && campaignOf(bc::Screen::ExpansionCampaign, 7) == 5 &&
+        campaignOf(bc::Screen::ExpansionCampaign, 8) == 6);
+  CHECK(campaignOf(bc::Screen::Campaign, 10) == 0);
+  CHECK(isBriefingScreen(bc::Screen::BriefingTerran) && isBriefingScreen(bc::Screen::BriefingZerg) &&
+        isBriefingScreen(bc::Screen::BriefingProtoss) && !isBriefingScreen(bc::Screen::Create));
+  CHECK(isCreateScreen(bc::Screen::Create, "") && isCreateScreen(bc::Screen::CreateMulti, "") &&
+        isCreateScreen(bc::Screen::Unknown, kCreateDialog) && isCreateScreen(bc::Screen::Unknown, kCreateMultiDialog) &&
+        !isCreateScreen(bc::Screen::Lobby, kLobby));
+  CHECK(isLobbyScreen(bc::Screen::Lobby, kLobby) && !isLobbyScreen(bc::Screen::Create, kLobby));
+  CHECK(isInMatchHudDialog("StatData") && isInMatchHudDialog("Minimap") && isInMatchHudDialog("TextBox") &&
+        !isInMatchHudDialog("MainMenu") && !isInMatchHudDialog("Create"));
+  const auto mid = rectCenter({100, 40, 300, 90});
+  CHECK(mid && mid->x == 200 && mid->y == 65);
+  CHECK(!rectCenter({300, 40, 100, 90}));
   Rows rows{{100, 40, 300, 90}, 0, 10, 5, 12};
   const auto first = rowCenter(rows, 0);
   CHECK(first && first->x == 200 && first->y == 45);
@@ -2166,7 +2187,7 @@ static void testMenuHistory() {
 
 static void testAutoMenuRecovery() {
   AutoMenuRecovery recovery;
-  constexpr int create = 11, createMulti = 12;
+  constexpr auto create = bc::Screen::Create, createMulti = bc::Screen::CreateMulti;
   CHECK(!recovery.observe(100, create));
   CHECK(!recovery.observe(3099, create));
   CHECK(recovery.observe(3100, create));
@@ -2181,12 +2202,66 @@ static void testAutoMenuRecovery() {
   CHECK(!recovery.observe(22000, create));
 }
 
+static void testNativeKeyPolicy() {
+  using P = bc::NativeKeyPolicy;
+  using D = bc::NativeKeyDecision;
+  const P presets[] = {
+      P::none(),
+      P::buttons(),
+      P::typing(),
+      P::focusBlocked(),
+      P::arrowsAndActivate(),
+      P::arrowsAndCancelEscape(),
+      P::arrowsAndBlockEscape(),
+      P::scopedVerticalMenuOnly(),
+      P::scopedPageNavMenuOnly(),
+  };
+  // Pack/unpack must round-trip losslessly for every preset.
+  for (const P p : presets) CHECK(P::unpack(p.pack()) == p);
+  CHECK(!P::none().active);
+  CHECK(classifyNativeKey(bc::vkey::Down, false, false, P::none()) == D::Pass);
+
+  // Buttons vs Typing vs ArrowsAndActivate.
+  CHECK(classifyNativeKey(bc::vkey::Down, false, false, P::buttons()) == D::Forward);
+  CHECK(classifyNativeKey(bc::vkey::Left, false, false, P::buttons()) == D::Pass);
+  CHECK(classifyNativeKey(bc::vkey::Left, false, false, P::arrowsAndActivate()) == D::Forward);
+  CHECK(classifyNativeKey(bc::vkey::Down, false, false, P::typing()) == D::Pass);
+  CHECK(classifyNativeKey(bc::vkey::Tab, false, true, P::typing()) == D::Forward);
+  CHECK(classifyNativeKey(bc::vkey::F2, true, true, P::buttons()) == D::Pass);
+
+  // Escape policies for open vs closing popups.
+  CHECK(classifyNativeKey(bc::vkey::Escape, false, false, P::arrowsAndActivate()) == D::Pass);
+  CHECK(classifyNativeKey(bc::vkey::Escape, false, false, P::arrowsAndCancelEscape()) == D::ForwardOnce);
+  CHECK(classifyNativeKey(bc::vkey::Escape, false, false, P::arrowsAndBlockEscape()) == D::Block);
+  CHECK(classifyNativeKey(bc::vkey::Escape, true, false, P::arrowsAndBlockEscape()) == D::Pass);
+
+  // FocusBlocked keeps Escape, F9, F10, Snapshot, Ctrl+Shift+F2, Tab, F1, F2 and blocks edits.
+  CHECK(classifyNativeKey('A', false, false, P::focusBlocked()) == D::Block);
+  CHECK(classifyNativeKey(bc::vkey::Return, false, false, P::focusBlocked()) == D::Block);
+  CHECK(classifyNativeKey(bc::vkey::Tab, false, true, P::focusBlocked()) == D::Forward);
+  CHECK(classifyNativeKey(bc::vkey::Escape, false, false, P::focusBlocked()) == D::Pass);
+  CHECK(classifyNativeKey(bc::vkey::F9, false, false, P::focusBlocked()) == D::Pass);
+  CHECK(classifyNativeKey(bc::vkey::F10, false, false, P::focusBlocked()) == D::Pass);
+  CHECK(classifyNativeKey(bc::vkey::F2, true, true, P::focusBlocked()) == D::Pass);
+
+  // Menu-only scoped vertical & page navigation policies.
+  CHECK(P::scopedVerticalMenuOnly().menuOnly && P::scopedPageNavMenuOnly().menuOnly);
+  CHECK(classifyNativeKey(bc::vkey::Up, false, false, P::scopedVerticalMenuOnly()) == D::ForwardScoped);
+  CHECK(classifyNativeKey(bc::vkey::PageUp, false, false, P::scopedVerticalMenuOnly()) == D::Pass);
+  CHECK(classifyNativeKey(bc::vkey::Return, false, false, P::scopedVerticalMenuOnly()) == D::Pass);
+  CHECK(classifyNativeKey(bc::vkey::Tab, false, false, P::scopedVerticalMenuOnly()) == D::Forward);
+  CHECK(classifyNativeKey(bc::vkey::PageUp, false, false, P::scopedPageNavMenuOnly()) == D::ForwardScoped);
+  CHECK(classifyNativeKey(bc::vkey::Up, false, false, P::scopedPageNavMenuOnly()) == D::Pass);
+  CHECK(classifyNativeKey('A', false, false, P::scopedPageNavMenuOnly()) == D::Pass);
+}
+
 int main() {
   testText();
   testLang();
   testConfig();
   testGameSetupRules();
   testMenuLayout();
+  testNativeKeyPolicy();
   testMenuCombo();
   testMenuFocusAttempt();
   testMenuHistory();

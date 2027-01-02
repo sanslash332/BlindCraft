@@ -24,7 +24,6 @@
 #include <memory>
 #include <string>
 
-#include "core/AutoMenuRecovery.h"
 #include "core/ChatPending.h"
 #include "core/KeyCombo.h"
 #include "core/KeyMap.h"
@@ -316,9 +315,6 @@ int run(int argc, char** argv) {
   uint32_t pendingChatToken = 0;
   bool pendingChatSentEnter = false;
   bool wasInGame = false;
-  AutoMenuRecovery autoMenuRecovery;
-  bool recoveryAnnounced = false;
-  const auto announceRecovery = [&] { ctx.say("SETUP_AUTO_MENU_STALLED", {ctx.t("SETUP_MANUAL")}); };
   std::string result;    // of the match that ended at endedMs
   uint64_t endedMs = 0;  // 0: already said
   uint64_t lastWindowCheck = 0;
@@ -326,8 +322,7 @@ int run(int argc, char** argv) {
     BWAPI::BWAPIClient.update();
     ctx.nowMs = nowMs();
     if (!BWAPI::BWAPIClient.isConnected()) {
-      autoMenuRecovery.reset();
-      recoveryAnnounced = false;
+      screens.resetRecovery();
       pendingChat.cancel();
       pendingChatToken = 0;
       pendingChatSentEnter = false;
@@ -341,9 +336,10 @@ int run(int argc, char** argv) {
       }
       ctx.say("CONNECTION_LOST");
       if (!connect(ctx, console, ownProcess)) break;
+      lastWindowCheck = 0;
       continue;
     }
-    if (ctx.nowMs - lastWindowCheck > 1000) {
+    if (lastWindowCheck == 0 || ctx.nowMs - lastWindowCheck > 1000) {
       lastWindowCheck = ctx.nowMs;
       const HWND w = findStarCraftWindow();
       ctx.keys.setGameWindow(w);
@@ -396,42 +392,24 @@ int run(int argc, char** argv) {
       if (!result.empty()) ctx.announce(result);
       ctx.announce("BACK_AT_MENUS");
     }
-    if (inGame != wasInGame) screens.rest();
+    if (inGame != wasInGame) {
+      screens.rest();
+      screens.resetRecovery();
+    }
     wasInGame = inGame;
     ctx.keys.setInGame(inGame && !setup.isOpen());
-    // BWAPI's external client cannot suspend AutoMenuManager. Don't let the
-    // reader send native clicks while that manager still owns this screen.
-    std::optional<int> automaticCreate;
-    if (!inGame && ownProcess &&
-        (chosen.mode == GameChoice::Mode::Custom || chosen.mode == GameChoice::Mode::Host) &&
-        ctx.starcraft.mode() == GameMode::Menus) {
-      const Screen screen = ctx.starcraft.screen();
-      if (screen == Screen::Create || screen == Screen::CreateMulti) automaticCreate = static_cast<int>(screen);
-    }
-    const bool offerRecovery = autoMenuRecovery.observe(ctx.nowMs, automaticCreate);
-    if (!offerRecovery) recoveryAnnounced = false;
     if (session) {
       screens.gameFrame();
     } else if (!setup.isOpen()) {
-      if (automaticCreate) {
-        if (screens.reading()) screens.rest();
-        ctx.keys.setStarCraftKeys(StarCraftKeys::FocusPending);
-        if (offerRecovery && !recoveryAnnounced && ctx.keys.isGameFocused()) {
-          recoveryAnnounced = true;
-          if (ctx.log) ctx.log("BWAPI still on Create; offering a restart with auto_menu OFF");
-          announceRecovery();
-        }
-      } else {
-        screens.menuFrame(chosen.mode != GameChoice::Mode::Manual && chosen.mode != GameChoice::Mode::Campaign);
-      }
+      const bool automatic = chosen.mode != GameChoice::Mode::Manual && chosen.mode != GameChoice::Mode::Campaign;
+      const bool canRecover = ownProcess && chosen.usesCreateAutoMenu();
+      screens.menuFrame(automatic, canRecover);
     }
 
     console.pump();
     KeyEvent k;
     while (ctx.keys.poll(k)) {
-      if (k.kind == KeyEvent::Kind::LobbyHistory) {
-        if (!session && !setup.isOpen() && !automaticCreate) screens.key(k);
-      } else if (setup.isOpen()) {
+      if (setup.isOpen()) {
         setup.key(k);
       } else if (k.kind == KeyEvent::Kind::ChatPending) {
         // Sound RTS F7: ignore stale queued events from an already-cancelled
@@ -475,21 +453,20 @@ int run(int argc, char** argv) {
         // taking precedence over native-dialog reading so it never re-reads
         // the screen as plain F2.
         session->onKey(k);
-      } else if (session && !ctx.keys.isCapturingKey() && screens.reading() && k.kind == KeyEvent::Kind::Key) {
+      } else if (session && screens.ownsInGameKey(k, ctx.keys.isCapturingKey())) {
         screens.key(k);
       } else if (session) {
         session->onKey(k);
       } else if (k.vk == vkey::F9) {
+        const bool recover = screens.offerAutoMenuRecovery();
         screens.rest();
         ctx.keys.setCaptureAll(true);
-        setup.open(true, offerRecovery);
-      } else if (automaticCreate && k.vk == vkey::F1) {
-        if (offerRecovery) announceRecovery();
+        setup.open(true, recover);
       } else {
         screens.key(k);
       }
     }
-    screens.flushComboRelease();
+    screens.afterKeys();
     if (pendingChat.active()) {
       const bool hookPending = ctx.keys.chatState() == KeyboardHook::ChatState::Pending &&
                                ctx.keys.chatPendingToken() == pendingChatToken;
@@ -543,12 +520,11 @@ int run(int argc, char** argv) {
 
     if (restartRequested) {
       restartRequested = false;
-      autoMenuRecovery.reset();
-      recoveryAnnounced = false;
       ctx.say("RESTARTING_STARCRAFT");
       BWAPI::BWAPIClient.disconnect();
       closeOwnStarCraft(ownProcess);
       screens.rest();
+      screens.resetRecovery();
       ctx.starcraft.close();
       if (!launch() || !connect(ctx, console, ownProcess)) break;
       lastWindowCheck = 0;

@@ -1,3 +1,4 @@
+// BlindCraft - bounded single-attempt timer for focusing a native edit field.
 // SPDX-License-Identifier: MIT
 #pragma once
 
@@ -5,7 +6,8 @@
 
 namespace bc {
 
-// One safe focus attempt per continuous opportunity, not per frame.
+// Ensures BlindCraft attempts at most one focus click per continuous focus
+// opportunity (rather than re-clicking every frame) and detects timeout cleanly.
 class MenuFocusAttempt {
  public:
   bool canStart() const { return !attempted_; }

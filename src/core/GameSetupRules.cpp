@@ -7,6 +7,9 @@
 namespace bc::GameSetupRules {
 namespace {
 
+// StarCraft 1.16.1 exposes MELEE, FREE_FOR_ALL, and USE_MAP_SETTINGS in single
+// player (GLUE_CREATE); ONE_ON_ONE, TOP_VS_BOTTOM, and TEAM_MELEE exist only
+// in multiplayer (GLUE_CREATE_MULTI).
 struct TypeRule {
   std::string_view id;
   bool hostOnly = false;

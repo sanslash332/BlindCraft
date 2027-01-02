@@ -17,6 +17,8 @@ bool onScreen(Rect r) {
 
 bool overlap(int a0, int a1, int b0, int b1) { return std::max(a0, b0) < std::min(a1, b1); }
 
+// Semantic field mapping for StarCraft 1.16.1's Create / CreateMulti dialogs
+// (rez\gluCustm.bin, matching BWAPI's AutoMenuManager and GameMenu indices).
 std::optional<ControlLabel> createLabel(int index) {
   if (index == 17) return ControlLabel{"SCREEN_FIELD_GAME_TYPE", 0, {}};
   if (index == 18) return ControlLabel{"SCREEN_FIELD_GAME_TYPE_EXTRA", 0, {}};
@@ -27,6 +29,42 @@ std::optional<ControlLabel> createLabel(int index) {
 }
 
 }  // namespace
+
+int campaignButton(int campaign) {
+  if (campaign < 1 || campaign > kCampaignCount) return 0;
+  static constexpr int kButtons[kCampaignCount] = {7, 8, 6, 6, 7, 8};
+  return kButtons[campaign - 1];
+}
+
+int campaignOf(Screen screen, int button) {
+  const int first = screen == Screen::ExpansionCampaign ? 4 : 1;
+  for (int c = first; c < first + 3; ++c)
+    if (campaignButton(c) == button) return c;
+  return 0;
+}
+
+bool isBriefingScreen(Screen screen) {
+  return screen == Screen::BriefingTerran || screen == Screen::BriefingZerg ||
+         screen == Screen::BriefingProtoss;
+}
+
+bool isCreateScreen(Screen screen, std::string_view dialogName) {
+  return screen == Screen::Create || screen == Screen::CreateMulti ||
+         dialogName == kCreateDialog || dialogName == kCreateMultiDialog;
+}
+
+bool isLobbyScreen(Screen screen, std::string_view dialogName) {
+  return screen == Screen::Lobby && dialogName == kLobby;
+}
+
+bool isInMatchHudDialog(std::string_view dialogName) {
+  return dialogName.rfind("Stat", 0) == 0 || dialogName == "Minimap" || dialogName == "TextBox";
+}
+
+std::optional<Point> rectCenter(Rect rect) {
+  if (!valid(rect)) return std::nullopt;
+  return rowCenter({rect, 0, rect.bottom - rect.top, 1, 1}, 0);
+}
 
 Rect comboEntries(Rect expanded, int rowHeight, bool opensUp) {
   if (!valid(expanded) || rowHeight <= 0 || rowHeight >= static_cast<int64_t>(expanded.bottom) - expanded.top)

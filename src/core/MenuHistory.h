@@ -1,3 +1,4 @@
+// BlindCraft - anchored speech cursor over a bounded native chat history list.
 // SPDX-License-Identifier: MIT
 #pragma once
 
@@ -8,15 +9,17 @@
 
 namespace bc {
 
-// A speech cursor over a bounded list owned by the game. An unset cursor
-// follows the newest row; browsing anchors a row across appends and evictions.
+// Tracks a reading position over StarCraft's bounded lobby chat list. When
+// unset, the cursor follows the newest row; while browsing older lines, it
+// stays anchored across appends and front evictions via suffix/prefix overlap.
 class MenuHistory {
  public:
+  // Updates stored rows while preserving the browsed line across evictions.
   void update(const std::vector<std::string>& rows) {
     if (rows == rows_) return;
     if (cursor_ && !rows.empty()) {
-      // Match the longest old suffix against the new prefix, not individual
-      // text values: identical messages can occupy different rows.
+      // Match the longest old suffix against the new prefix rather than
+      // searching individual strings, because identical messages can repeat.
       size_t shared = std::min(rows_.size(), rows.size());
       while (shared && !std::equal(rows_.end() - shared, rows_.end(), rows.begin())) --shared;
       const size_t removed = rows_.size() - shared;
@@ -27,6 +30,8 @@ class MenuHistory {
     rows_ = rows;
   }
 
+  // Moves one line older (`older == true`) or newer (`older == false`).
+  // Reaching the newest line returns to live-follow mode (`cursor_` unset).
   void move(bool older) {
     const auto at = position();
     if (!at) return;
@@ -49,4 +54,4 @@ class MenuHistory {
   std::optional<size_t> cursor_;
 };
 
-} // namespace bc
+}  // namespace bc

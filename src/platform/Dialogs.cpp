@@ -172,11 +172,21 @@ Screen StarCraftMemory::screen() const {
   return read(kGluesMode, &v, sizeof(v)) ? static_cast<Screen>(v) : Screen::Unknown;
 }
 
-MenuLayout::Rect DialogControl::layoutRect() const {
+namespace {
+
+MenuLayout::Rect toLayoutRect(const RECT& r) {
   // BWAPI's native rect ends at left + width - 1, top + height - 1.
-  return {static_cast<int>(rect.left), static_cast<int>(rect.top),
-          static_cast<int>(rect.right) + 1, static_cast<int>(rect.bottom) + 1};
+  return {static_cast<int>(r.left), static_cast<int>(r.top),
+          static_cast<int>(r.right) + 1, static_cast<int>(r.bottom) + 1};
 }
+
+}  // namespace
+
+MenuLayout::Rect DialogControl::layoutRect() const { return toLayoutRect(rect); }
+
+MenuLayout::Rect DialogControl::hotLayoutRect() const { return toLayoutRect(hot); }
+
+MenuLayout::Rect GameDialog::layoutRect() const { return toLayoutRect(rect); }
 
 bool StarCraftMemory::readControl(uint32_t address, const RECT& parent, DialogControl& out, uint32_t& next) const {
   RawDialog raw{};

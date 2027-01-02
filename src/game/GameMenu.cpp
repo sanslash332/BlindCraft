@@ -9,8 +9,8 @@
 
 #include "Session.h"
 
-#include "../core/KeyCombo.h"
 #include "../platform/Launcher.h"
+#include "../platform/NativeInput.h"
 
 using namespace BWAPI;
 
@@ -55,7 +55,7 @@ void Session::openGameMenu() {
   }
   if (!replay) {
     game.items.push_back({ctx_.t("GM_STARCRAFT_MENU"), [this] {
-      if (!ctx_.keys.openNativeGameMenu()) {
+      if (!NativeInput::openNativeGameMenu(ctx_.keys.gameWindow(), ctx_.keys.inGame())) {
         ctx_.audio.error();
         ctx_.say("SCREEN_UNAVAILABLE");
       }
