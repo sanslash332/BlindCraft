@@ -35,10 +35,19 @@ Actualmente `GameSetup::chooseGameType()` muestra `ONE_ON_ONE`, `TOP_VS_BOTTOM` 
 
 Ninguno.
 
+## dependencias
+
+- 001, reglas portables de tipos y subtipos de partida.
+
 -----------
 
-Pendiente de revisión por sandl antes de iniciar implementación.
+## reporte de avance
+
+- Fase 2: `GameSetup` utiliza las reglas compartidas al mostrar el selector, leer «Jugar de nuevo», finalizar y escribir el INI. Custom ofrece tres tipos y Host seis. Un subtipo de Host sin respaldo del mapa se deja vacío; no se deduce de los oponentes. La migración se anuncia y registra una vez al abrir el asistente, sin volver a emitirla al relanzar la elección saneada. En UMS se avisa de los posibles ajustes impuestos por el mapa.
+- Archivos: `src/setup/GameSetup.cpp`, `src/setup/GameSetup.h` y claves de referencia en `lang/en.lang`. No se modificó BWAPI ni el INI de la instalación local.
+- Evidencia: 4579 comprobaciones portables sin fallos con GCC y Clang; compilación Win32 Release y CTest 2/2. Revisión independiente sin defectos concretos de normalización. MinGW verificó el lanzador exceptuando avisos de inicialización de agregados ya presentes en HEAD.
+- La matriz manual original queda en 007. El cierre del 1 de enero de 2027 es por aceptación global del usuario; no se registraron resultados separados para cada combinación del lanzador.
 
 -------
 
-estado: backlog
+estado: done

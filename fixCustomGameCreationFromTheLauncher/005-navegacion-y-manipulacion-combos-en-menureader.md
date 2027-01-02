@@ -52,10 +52,20 @@ En `src/game/MenuReader.cpp`, `MenuReader` trata los `Type::Combo` igual que los
 
 Esquema A confirmado por sandl: continuidad total con `Type::List` (`Up`/`Down` y `Left`/`Right` cambian el valor del desplegable, `Tab`/`Shift+Tab` cambian de control).
 
+## dependencias
+
+- 003 y 004, lectura de foco, geometría y enrutamiento de teclado.
+
 -----------
 
-Lista para iniciar implementación (Esquema A confirmado).
+## reporte de avance
+
+- Fase 2: `MenuReader` integra el Esquema A, conserva la identidad del diálogo y del combo y anuncia el valor confirmado. Restaura el foco nativo de listas y campos solo con un punto seguro; no entrega las teclas de edición hasta verificar `activeControl`. Conserva el atajo para un único perfil en Login.
+- Desviación verificada por inspección estática de StarCraft 1.16.1: la lista emergente no es otro diálogo. El mismo control se expande con `CTRL_TOP` al recibir la pulsación; la fila se resalta con el ratón mantenido y la liberación confirma. El lector espera la expansión y el resaltado, entonces suelta y verifica `bCurrStr`. Tab/Escape intentan restaurar la fila original antes de soltar; no se envía Escape al diálogo padre. Si no hay un punto seguro de scroll dentro del lienzo, se informa de fallo en vez de apuntar a otro control.
+- Archivos: `src/game/MenuReader.cpp`, `src/game/MenuReader.h`, `src/platform/Dialogs.cpp`, `src/platform/Dialogs.h`, `src/core/MenuCombo.*`, `src/core/MenuLayout.*`, `CMakeLists.txt`, `tests/test_core.cpp` y `lang/en.lang`.
+- Evidencia: GCC y Clang, 4579 comprobaciones sin fallos; MSVC Win32 Release, CTest 2/2; sintaxis MinGW x86 con `-Wall -Wextra -Werror` para lector, adaptador y hook. La revisión independiente llevó a cubrir la apertura en ambos sentidos y el límite de desplazamiento.
+- Las pruebas y correcciones de 007, 009 y 012–014 completan la navegación. El usuario confirmó los combos y la recuperación de listas y aceptó el flujo al cierre del 1 de enero de 2027. No se registraron por separado todos los gestos de borde de la matriz original.
 
 -------
 
-estado: backlog
+estado: done

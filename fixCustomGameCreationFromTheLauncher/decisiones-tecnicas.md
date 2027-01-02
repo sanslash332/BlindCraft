@@ -43,22 +43,14 @@ Se mantiene el principio original de BlindCraft (`Dialogs.h`): nunca escribir en
 
 ### 2.3 Enrutamiento de teclas y experiencia de usuario para `Type::Combo`
 
-- `MenuReader::wantedKeys()` deja de devolver `StarCraftKeys::Typing` para `Type::Combo`. Solo `Type::Edit` y `Type::List` (cuando realmente tienen el foco `activeControl` en StarCraft o tras sincronizar foco) usan `Typing`.
+- `MenuReader::wantedKeys()` deja de devolver `StarCraftKeys::Typing` para `Type::Combo`. Las listas normales usan `Typing` directamente; para campos de texto se espera confirmación de foco (ver 2.5).
 - Se agrega `StarCraftKeys::Combo` (y/o estado de desplegable abierto) en `KeyboardHook`:
   - Cuando el cursor de `MenuReader` está sobre un `Type::Combo`, `KeyboardHook` intercepta `Up`, `Down`, `Left`, `Right`, `Home`, `End`, `Return`, `Space`, `Tab`, `F1` y `F2` (y `Escape` mientras el desplegable esté abierto), impidiendo por completo que las flechas se escapen a la lista de mapas o que `Enter` pulse el botón `OK`.
 
-#### Esquema de teclas confirmado para `Type::Combo` (Esquema A — aprobado por sandl):
 
 Se adopta el **Esquema A** por continuidad con cómo ya funciona `Type::List` en BlindCraft:
-
 - Al enfocar un `Type::Combo` (por ejemplo con `Tab` / `Shift+Tab`):
   - **`Up` / `Down`** y **`Left` / `Right`** cambian directamente a la opción anterior o siguiente del desplegable.
-  - **`Home` / `End`** saltan a la primera o última opción del desplegable.
-  - **`Tab` / `Shift+Tab`** avanzan o retroceden al siguiente control utilizable de la pantalla.
-  - **`Enter` / `Space`** confirma o reanuncia la opción actual (o abre/cierra el desplegable si aplica), pero **jamás** dispara el botón por defecto (`OK`) por accidente.
-  - **`Escape`** cancela una operación de desplegable en curso si hubiera un popup abierto, sin abandonar el diálogo padre.
-- Alternativa descartada (Esquema B — `Up`/`Down` recorren controles con el `Combo` cerrado y solo `Left`/`Right` o `Enter` lo editan): descartada porque rompe la continuidad con `Type::List`, donde las flechas arriba/abajo ya cambian el valor y `Tab` cambia de control.
-
 #### Alcance frente a la épica siguiente
 
 Esta épica se enfoca exclusivamente en:
@@ -67,7 +59,6 @@ Esta épica se enfoca exclusivamente en:
 
 El pulido completo del resto de pantallas multijugador (sala `Chat` con modo chat/historial, `GameSel`, `ConnSel`), la CLI completa, el lanzamiento directo sin lanzador (`show_interface`) y el auto-updater quedan organizados en la épica siguiente `.tasks/nativeMenusCliLauncherAndUpdater/`.
 
-### 2.4 Mecanismo fiable para cambiar un `Type::Combo` en StarCraft 1.16.1
 
 Cuando el jugador elige un `targetIndex` en un `Type::Combo` (ya sea mediante flechas directas o desde el desplegable abierto):
 
@@ -77,13 +68,10 @@ Cuando el jugador elige un `targetIndex` en un `Type::Combo` (ya sea mediante fl
 4. Calcula el punto `(x, y)` de la fila `targetIndex` con `MenuLayout` (usando `rect`, `firstShown`, `rowHeight`, `rowsShown`) y envía el clic izquierdo sobre esa fila (si `targetIndex` estuviera fuera de la ventana visible, desplaza antes con pasos acotados o rueda del ratón).
 5. Al cerrarse el popup y volver a quedar al frente el diálogo `Create`, `MenuReader` restaura `item_` al `Combo` guardado y anuncia únicamente la nueva opción seleccionada y su posición (`X de Y`).
 
-### 2.5 Sincronización de foco al volver a `List` o `Edit`
+### 2.5 Navegación de listas y foco de campos editables
 
-Cuando el usuario vuelve con `Tab` hacia una `Type::List` (como la lista de mapas) o hacia un `Type::Edit` (como nombre/contraseña de partida en `CreateMulti`), si `shown_.activeControl != c.address`:
-
-- Para `Type::Edit`: clic en el centro de `c.rect` para mover `pActiveElement` a ese cuadro de texto.
-- Para `Type::List`: clic en el centro de la fila actualmente seleccionada (si está visible según `firstShown` y `rowsShown`), para devolverle `pActiveElement` sin alterar el mapa seleccionado.
-- Hasta confirmar foco (o con timeout breve), no se filtran flechas a un control distinto.
+- `Type::Edit`: clic en el centro para mover `pActiveElement` al campo de texto. Mientras se comprueba el foco, Tab sigue disponible y no se entregan teclas de edición.
+- `Type::List`: la prueba real de 007 detectó que esperar `pActiveElement` después de un clic sobre la fila seleccionada impedía navegar. 012 retira ese mecanismo y devuelve las teclas normales a StarCraft. Entrar con Tab no pulsa ninguna fila y no requiere selección existente.
 
 ### 2.6 Respaldo ante bloqueos inesperados de `auto_menu`
 
@@ -95,3 +83,19 @@ Si por un motivo externo (por ejemplo, un `bwapi.ini` editado a mano o un mapa U
 - Pruebas unitarias de enrutamiento de teclas en `tests/test_keyboard_hook.cpp` para los nuevos estados de `StarCraftKeys` (`Buttons`, `Combo`, `Typing`).
 - Compilación estricta (`-Wall -Wextra`) con `g++`, `clang++` y verificación de sintaxis con `i686-w64-mingw32-g++` para módulos Windows (`Dialogs.cpp`, `KeyboardHook.cpp`, `MenuReader.cpp`, `GameSetup.cpp`).
 - Auditoría con subagente revisor independiente y lista de verificación manual en StarCraft 1.16.1.
+
+## 4. Refactorización arquitectónica antes de cerrar la épica (Tarea 018)
+
+Tras finalizar las correcciones funcionales (001 a 017), se decidió realizar una refactorización estructural para corregir el acoplamiento y el crecimiento desmedido detectados en la auditoría antes de cerrar la rama:
+
+1. **Fuente única de verdad de pantallas, índices y layouts (`src/core/MenuLayout.{h,cpp}`)**:
+   - Concentra todos los nombres de diálogos, índices de controles de StarCraft 1.16.1 (`MainMenu`, `Delete`, `Login`, `Chat`, `RaceSelection`, `End`, `Create`, `CreateMulti`) y la geometría lógica 640x480 en un solo módulo portable.
+   - Saca la navegación genérica `moveCursor()` fuera de la geometría de píxeles.
+2. **Hook de teclado puramente agnóstico (`src/core/NativeKeyPolicy.h` + `src/platform/KeyboardHook.{h,cpp}`)**:
+   - Reemplaza los 9 estados específicos de pantalla en `StarCraftKeys`, `KeyEvent::Kind::LobbyHistory`, `lobbyHistoryEpoch_`, `lobbyHistoryKey()` y `commitComboRelease()` por una política genérica de teclas (`NativeKeyPolicy`), un contador genérico de generación de pantalla (`screenEpoch_`, independiente de `repeatEpoch_`) y una primitiva atómica genérica `commitNativeAction()`.
+   - Elimina la duplicación de reglas de teclas entre `KeyboardHook.cpp` y `MenuReader.cpp`, y quita de `main.cpp` la manipulación directa de `StarCraftKeys` y las ramas específicas de `LobbyHistory`.
+3. **Entrada Win32 unificada (`src/platform/NativeInput.{h,cpp}`)**:
+   - Centraliza toda publicación de mensajes Win32 hacia la ventana de StarCraft (conversión 640x480, clics paso a paso, arrastre/liberación en desplegables y `openNativeGameMenu()` de F10), sacando `PostMessageW` tanto de `MenuReader.cpp` como de `KeyboardHook.cpp`.
+4. **Controladores especializados por tipo de control (`namespace bc::uiControls` en `src/game/ui/`)**:
+   - Parte el monolito de 939 líneas de `MenuReader.cpp` en controladores pequeños de responsabilidad única: `ComboControl`, `EditControl`, `ListControl`, `LobbyHistoryControl` y `CampaignNavigator`.
+   - `MenuReader` queda como orquestador ligero (~200-300 líneas) y dueño exclusivo del ciclo de vida de pantallas nativas y de `AutoMenuRecovery`.

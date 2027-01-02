@@ -33,8 +33,10 @@ Ninguno.
 
 -----------
 
-Pendiente de revisión por sandl antes de iniciar implementación.
+Fase 1: `src/platform/KeyboardHook.h` y `src/platform/KeyboardHook.cpp` definen `Combo`, `ComboOpen` y `FocusPending`. Solo `ComboOpen` despacha `Escape`, una vez por pulsación. `FocusPending` bloquea edición mientras se confirma el foco, sin bloquear Tab, ayuda ni navegación global. La revisión detectó y se corrigió el paso de `Ctrl+Shift+F2` fuera de partida durante la sincronización; dentro de partida sigue despachándose como reporte global.
+
+`tests/test_keyboard_hook.cpp` cubre los estados dentro y fuera de partida, modificadores, expiración exacta de 700 ms, protección contra repetición de `Escape` y passthrough con F11. Compilación y CTest de MSVC Win32: 2 de 2 pruebas aprobadas; sintaxis MinGW x86 con `-Wall -Wextra -Werror` aprobada. `MenuReader` aún no publica los nuevos estados; corresponde a 005.
 
 -------
 
-estado: backlog
+estado: done

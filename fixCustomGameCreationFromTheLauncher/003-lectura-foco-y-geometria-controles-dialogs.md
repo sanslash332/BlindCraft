@@ -36,8 +36,12 @@ Ninguno.
 
 -----------
 
-Pendiente de revisión por sandl antes de iniciar implementación.
+Fase 1: `src/platform/Dialogs.h` y `src/platform/Dialogs.cpp` distinguen lista y combo y leen `activeControl`, `current` y `direction` sin escribir en StarCraft. Se comprobaron tamaño y offsets contra BWAPI 4.4.0. La revisión detectó que el rectángulo nativo es inclusivo: `DialogControl::layoutRect()` lo convierte a límites semiabiertos antes de usarlo en `MenuLayout`.
+
+`src/core/MenuLayout.h` y `src/core/MenuLayout.cpp` se registraron en `CMakeLists.txt`; `tests/test_core.cpp` cubre filas visibles, scroll, datos inválidos, bordes y etiquetas conocidas y genéricas. `src/game/MenuReader.cpp` solo cambia `isList()` a `hasEntries()` para preservar el comportamiento actual. La integración del foco, etiquetas y popup queda en 005.
+
+Validado con CTest portable (GCC y Clang), compilación y CTest de MSVC Win32, y comprobación de sintaxis MinGW x86 con `-Wall -Wextra -Werror` para los módulos de plataforma modificados.
 
 -------
 
-estado: backlog
+estado: done

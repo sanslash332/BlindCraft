@@ -29,10 +29,18 @@ Las nuevas funcionalidades introducen claves de idioma para: títulos de pantall
 
 Ninguno.
 
+## dependencias
+
+- Mensajes y parámetros implementados en 002 y 005.
+
 -----------
 
-Pendiente de revisión por sandl antes de iniciar implementación.
+## reporte de avance
+
+- Fase 3: 16 claves nuevas en los 13 idiomas. Ambos españoles tienen además todas las claves `SCREEN_*` y `screen.*` de la referencia inglesa. La revisión corrigió las descripciones UMS que empleaban el tipo de partida como si fuera la raza.
+- Archivos: los 13 recursos de `lang/` y `tests/test_core.cpp`. La nueva prueba exige valores no vacíos en los idiomas concretos y `testLangFiles()` comprueba los marcadores. El desfase histórico de claves ajenas a esta historia sigue siendo informativo.
+- La revisión de pronunciación con lector de pantalla forma parte de la pasada manual de 007; la presencia y compatibilidad de las traducciones se verificaron automáticamente.
 
 -------
 
-estado: backlog
+estado: done

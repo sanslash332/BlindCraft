@@ -38,8 +38,10 @@ Ninguno.
 
 -----------
 
-Pendiente de revisión por sandl antes de iniciar implementación.
+Fase 1: implementado `GameSetupRules` en `src/core/GameSetupRules.h` y `src/core/GameSetupRules.cpp`, registrado en `CMakeLists.txt`. Las opciones y la normalización usan la misma tabla. Un ajuste secundario de LAN solo se conserva si el llamador acredita la opción exacta para ese tipo y mapa; sin evidencia se usa el predeterminado de StarCraft.
+
+`tests/test_core.cpp` cubre modos válidos, desconocidos y heredados, así como ajustes LAN válidos/no verificados. CTest portable pasa con GCC y Clang (4545 comprobaciones, 0 fallos) y con MSVC Win32. La integración con `GameSetup` queda en 002; en esta fase no cambia el lanzador.
 
 -------
 
-estado: backlog
+estado: done
