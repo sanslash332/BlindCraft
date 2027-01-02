@@ -42,6 +42,7 @@ std::string clock(int seconds) {
 void Session::loadMission() {
   mission_ = MissionScript();
   missionSource_.clear();
+  missionTried_.clear();
   missionKeys_.clear();
   missionSeen_.clear();
   missionLast_ = -1;
@@ -62,21 +63,29 @@ void Session::loadMission() {
     const size_t c = lowerAscii(inner).find("campaign\\");
     if (c != std::string::npos) inner = inner.substr(c);
     while (!inner.empty() && (inner.back() == '\\' || inner.back() == '/')) inner.pop_back();
-    for (const char* file : {"patch_rt.mpq", "BrooDat.mpq", "StarDat.mpq"}) {
+    // StarCraft's own order; installs made from the CDs keep the missions
+    // in the disc archives (StarCraft.mpq, BroodWar.mpq) instead.
+    for (const char* file : {"patch_rt.mpq", "BrooDat.mpq", "StarDat.mpq", "BroodWar.mpq", "StarCraft.mpq"}) {
       MpqArchive a;
-      if (!a.open(ctx_.scDir + "\\" + file)) continue;
+      if (!a.open(ctx_.scDir + "\\" + file)) {
+        missionTried_ += std::string(missionTried_.empty() ? "" : "; ") + file + " not opened";
+        continue;
+      }
+      missionTried_ += std::string(missionTried_.empty() ? "" : "; ") + file + " opened";
       for (const std::string& name : {inner + "\\staredit\\scenario.chk", inner}) {
-        if (a.read(name, 8 * 1024 * 1024, chk) && chk.size() >= 8) {
+        // (An archive inside the archive isn't a scenario.chk.)
+        if (a.read(name, 8 * 1024 * 1024, chk) && chk.size() >= 8 && chk.compare(0, 3, "MPQ") != 0) {
           missionSource_ = std::string(file) + ": " + name;
           break;
         }
         chk.clear();
       }
       if (!chk.empty()) break;
+      missionTried_ += ", mission not in it";
     }
   }
   if (chk.empty()) {
-    ctx_.note("mission", "no scenario.chk found for " + path);
+    ctx_.note("mission", "no scenario.chk found for " + path + " (" + missionTried_ + ")");
     return;
   }
   mission_ = parseMissionScript(chk);
@@ -313,6 +322,13 @@ std::string Session::missionCondition(const TrigCondition& c, TilePosition& go) 
 // What the mission waits for next, in one sentence; `go` gets a place to
 // go to when the step is bringing units somewhere.
 std::string Session::missionWaiting(TilePosition* goOut) {
+  // StarCraft shows a mission's countdown at the top of the screen.
+  const int countdown = Broodwar->countdownTimer();
+  const std::string timer = countdown > 0 ? ctx_.t("MISSION_COUNTDOWN", {clock(countdown)}) + " " : std::string();
+  return timer + missionSteps(goOut);
+}
+
+std::string Session::missionSteps(TilePosition* goOut) {
   if (goOut) *goOut = TilePositions::Invalid;
   if (mission_.empty()) return ctx_.t("MISSION_NO_SCRIPT");
   const int me = missionPlayer();
@@ -392,6 +408,7 @@ std::string Session::missionReport() {
                   std::to_string(mission_.triggers.size()) + " triggers, " +
                   std::to_string(mission_.locations.size()) + " locations; you are player " +
                   std::to_string(missionPlayer()) + "; last text from trigger " + std::to_string(missionLast_) + "\n";
+  if (!missionTried_.empty()) r += "Archives tried: " + missionTried_ + "\n";
   if (mission_.empty()) return r;
   r += "Waiting for: " + missionWaiting(nullptr) + "\n";
   const int me = missionPlayer();

@@ -971,6 +971,7 @@ ADDON_MOVING=Нет места для пристройки {0} рядом с: {1
 ADDON_GAVE_UP={1} не смог переместиться, чтобы построить: {0}
 
 # ---- what the mission waits for (F9, Ctrl+F9)
+MISSION_COUNTDOWN=Таймер: осталось {0}.
 MISSION_WAITING=Следующий шаг: {0}.
 MISSION_TO_WIN=Для победы: {0}.
 MISSION_BY_ITSELF=Миссия идёт сама; пока делать ничего не нужно.

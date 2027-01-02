@@ -971,6 +971,7 @@ ADDON_MOVING=Brak miejsca na {0} obok: {1}. Po prawej przeszkadza: {2}. Budynek 
 ADDON_GAVE_UP={1} nie mógł się przenieść, by zbudować: {0}
 
 # ---- what the mission waits for (F9, Ctrl+F9)
+MISSION_COUNTDOWN=Odliczanie: zostało {0}.
 MISSION_WAITING=Następny krok: {0}.
 MISSION_TO_WIN=Aby wygrać: {0}.
 MISSION_BY_ITSELF=Misja toczy się sama; na razie nie musisz nic robić.

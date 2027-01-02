@@ -2,6 +2,17 @@
 
 Release notes are taken from the section matching the tag.
 
+## v0.1.0-alpha.55
+
+- **Mission triggers in CD installs**: BlindCraft looked for the campaign
+  missions only in StarDat.mpq, BrooDat.mpq and patch_rt.mpq, but installs
+  made from the CDs keep them in StarCraft.mpq and BroodWar.mpq, so Ctrl+F9
+  said it couldn't read the triggers. It now looks there too, and bug
+  reports say which archives it tried.
+- **Countdowns**: Ctrl+F9 and the F9 page start with the time left on a
+  mission's countdown ("Countdown: 0:37 left."), the timer StarCraft shows
+  at the top of the screen. Bug reports give it too.
+
 ## v0.1.0-alpha.54
 
 - **All keys go through one system** (PR #4, by sanslash332): every key
